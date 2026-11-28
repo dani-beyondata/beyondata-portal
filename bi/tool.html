@@ -1852,7 +1852,7 @@ let SLSEARCH={}, _slT=null;
 const RELOPTS=[{id:"ytd",label:"YTD"},{id:"mtd",label:"Este mes"},{id:"last7",label:"Últimos 7"},{id:"last30",label:"Últimos 30"},{id:"year",label:"Este año"}];
 function renderSlicer(v){ const el=$("body_"+v.id); if(!el)return; const inPanel=(v.dock||"panel")==="panel"; const mode=slicerMode(v);
   let inner; if(mode==="daterange")inner=slDateUI(v); else if(mode==="numrange")inner=slNumUI(v); else if(mode==="relative")inner=slRelUI(v); else inner=slListUI(v,mode);
-  el.innerHTML = inPanel ? inner : `<div class="slcard"><div class="sl-l">${esc(v.label||v.slColumn)}</div>${inner}</div>`; }
+  el.innerHTML = chipFmtCSS(v) + (inPanel ? (v.chipFmt?`<div class="cf-${v.id}" style="display:contents">${inner}</div>`:inner) : `<div class="slcard${chipClass(v)}"><div class="sl-l">${esc(v.label||v.slColumn)}</div>${inner}</div>`); }
 function slListUI(v,mode){ const f=FILTERS[v.id]; const cur=(f&&f.kind!=="range"&&f.kind!=="rel"&&f.values)||[]; const opts=SLOPTS[v.id]||[];
   const srch=mode==="search"?`<input class="sl-search" placeholder="buscar…" oninput="slSearch('${v.id}',this.value)" value="${esc(SLSEARCH[v.id]||"")}">`:"";
   const qq=(SLSEARCH[v.id]||"").toLowerCase(); const shown=qq?opts.filter(o=>String(o.label).toLowerCase().includes(qq)):opts;
@@ -3358,7 +3358,7 @@ async function readSlicer(v){ if($("e_sltable"))v.slTable=$("e_sltable").value; 
   if($("e_slmode"))v.slMode=$("e_slmode").value; if($("e_slsel"))v.selMode=$("e_slsel").value; if($("e_slcounts"))v.showCounts=$("e_slcounts").checked;
   if($("e_sldef")){ const t=$("e_sldef").value.trim(); v.slDefault=t?t.split(",").map(s=>s.trim()).filter(Boolean):undefined; }
   v.slKind=(v.slColumn==="m"&&v.slTable==="reservations")?"month":"distinct";
-  SLOPTS[v.id]=await slicerOpts(v); if(!LIVE)delete FILTERS[v.id]; }
+  SLOPTS[v.id]=await slicerOpts(v); if(!LIVE)delete FILTERS[v.id]; readChipFmt(v); }
 function renderText(v){ const el=$("body_"+v.id); if(!el)return; el.style.background=v.bg||""; el.style.borderRadius=v.bg?"12px":""; el.innerHTML=v.html||""; }
 const slug=s=>String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"")||"m";
 const MG_FMTS=["","money","int","pct","num","ratio","dec"];
@@ -3477,7 +3477,7 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
     ${(()=>{ const aff=slicerAffects(v.slTable); return `<div class="${aff.length?"cte-note":"cte-warn"}" style="margin-top:7px">${aff.length?`Este slicer filtra <b>${aff.length}</b> visual(es) que usan <code>${esc(v.slTable||"")}</code>: ${aff.map(x=>esc(x.title||x.id)).join(", ")}.`:`⚠ Ningún visual de esta página usa <code>${esc(v.slTable||"")}</code>, así que este slicer <b>no filtra nada</b> todavía. Usa <code>FROM ${esc(v.slTable||"tabla")}</code> en algún visual.`}</div>`; })()}`:"";
   const titleFields=def.title==="none"?"":(def.title==="only"?`<div><label>Título</label><input id="e_title" type="text" value="${esc(v.title||"")}"></div>`:`<div class="row"><div><label>Título</label><input id="e_title" type="text" value="${esc(v.title||"")}"></div><div><label>Subtítulo</label><input id="e_sub" type="text" value="${esc(v.subtitle||"")}"></div></div>`);
   const boxField=boxControlsHTML(v);
-  const generalSec=`<div class="sec collapsed"><div class="sech">General</div>${dims}${slFields}${titleFields}${boxField}</div>`;
+  const generalSec=`<div class="sec collapsed"><div class="sech">General</div>${dims}${slFields}${titleFields}${boxField}</div>`+(def.slicer?chipFmtEditorHTML(v):"");
   let fmtInner=def.formato?def.formato(v,id):"";
   if(def.effects){ const isTbl=def.engine!=="echarts"; fmtInner+=`<div class="sec collapsed"><div class="sech">${isTbl?"Estilo / efectos":"Efectos"}</div><div class="hint" style="margin:-2px 0 6px">Marca el checkbox; el JSON de cada uno es editable.</div><div class="fxlist">${fxRows(v)}</div>${isTbl?`<div class="hint">Controlan cómo se ve la tabla (ancho, fuente, densidad, alto de fila, ancho de columna, cabecera…). Se aplican como CSS; no cambian los datos.</div>`:""}</div>`;
     if(!isTbl)fmtInner+=`<details class="adv" style="margin-top:8px"><summary>ECharts avanzado (JSON) — se fusiona sobre el gráfico</summary><textarea id="e_echarts" style="min-height:120px;white-space:pre">${esc(v.echartsOption?JSON.stringify(v.echartsOption,null,2):"")}</textarea><div class="hint">Cualquier opción de ECharts, aplicada <b>encima</b> de lo generado (tus claves ganan). Ej.: <code>{"series":[{"roseType":"radius"}]}</code> (donut nightingale) · <code>{"xAxis":{"axisLabel":{"rotate":30}}}</code> · <code>{"dataZoom":[{"type":"slider"}]}</code>. Referencia: echarts.apache.org/en/option.html</div></details>`; }
