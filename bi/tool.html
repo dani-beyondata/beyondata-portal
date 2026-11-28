@@ -1868,8 +1868,8 @@ function slRelUI(v){ const f=FILTERS[v.id]||{}; const sel=f.relId; return `<div 
 function renderMetricGroup(v){ const el=$("body_"+v.id); if(!el)return; const chips=v.chips||[]; const sel=v.selected||(chips[0]&&chips[0].id);
   const body=(v.disp==="list")
     ? `<div class="mglist">`+chips.map(c=>`<div class="mgrow${c.id===sel?' on':''}" onclick="pickMetric('${v.id}','${esc(c.id)}')">${esc(c.label)}</div>`).join("")+`</div>`
-    : `<div class="pills">`+chips.map(c=>`<span class="pill ${c.id===sel?'on':''}" onclick="pickMetric('${v.id}','${esc(c.id)}')">${esc(c.label)}</span>`).join("")+`</div>`;
-  el.innerHTML=`<div class="slcard"><div class="sl-l">◧ ${esc(v.label||'Métrica')}</div>${body}</div>`; }
+    : `<div class="pills">`+chips.map(c=>`<span class="pill ${c.id===sel?'on':''}" onclick="pickMetric('${v.id}','${esc(c.id)}')">${chipImg(c)}${esc(c.label)}</span>`).join("")+`</div>`;
+  el.innerHTML=chipFmtCSS(v)+`<div class="slcard${chipClass(v)}"><div class="sl-l">◧ ${esc(v.label||'Métrica')}</div>${body}</div>`; }
 window.pickMetric=(gid,cid)=>{ const g=CP().visuals.find(x=>x.id===gid); if(!g)return; g.selected=cid; saveDash(); renderMetricGroup(g);
   const chip=(g.chips||[]).find(c=>c.id===cid); const fmt=chip&&chip.fmt;   // Opción 1: el chip arrastra su formato
   const tg=new Set(g.targets||[]); for(const tv of CP().visuals){ if(tg.has(tv.id)||tv.group===gid){ if(fmt)tv.fmt=fmt; renderVisual(tv); } } };
@@ -3375,7 +3375,7 @@ function fmtMetricGroup(v){ const chips=v.chips||[]; const targetable=CP().visua
     <div class="hint">Cada fila es un chip (selección única). El <b>formato</b> se aplica al visual al elegir esa métrica. La SQL de cada métrica se define <b>dentro de cada gráfico</b> asociado (editor del gráfico → “Grupo de métrica”).</div></div>
   <div style="margin-top:8px"><label>Gráficos asociados</label>
     <div class="optbox">${targetable.length?targetable.map(x=>`<label class="fxrow2"><input type="checkbox" class="e_mgtgt" value="${x.id}" ${(v.targets||[]).includes(x.id)?"checked":""}> ${esc(x.title||x.id)} <span class="hint" style="font-weight:400">(${x.type})</span></label>`).join(""):`<div class="hint">No hay gráficos en esta página todavía.</div>`}</div>
-    <div class="hint">Al cambiar de chip, estos gráficos recargan su SQL. También puedes asociarlos desde el editor de cada gráfico.</div></div>`; }
+    <div class="hint">Al cambiar de chip, estos gráficos recargan su SQL. También puedes asociarlos desde el editor de cada gráfico.</div></div>${chipFmtEditorHTML(v)}`; }
 function readMetricGroup(v){ if($("e_mglabel"))v.label=$("e_mglabel").value; if($("e_mgdisp"))v.disp=$("e_mgdisp").value;
   const rows=document.querySelectorAll("#mgchiprows .mgchip-row");
   if(rows.length){ const prev=v.chips||[]; const used={};
@@ -3384,7 +3384,59 @@ function readMetricGroup(v){ if($("e_mglabel"))v.label=$("e_mglabel").value; if(
       const c={id,label:lab}; if(fmt)c.fmt=fmt; return c; }).filter(Boolean); }
   if(!v.chips||!v.chips.length)v.chips=[{id:"m1",label:"Métrica 1"}];
   if(!v.selected||!v.chips.some(c=>c.id===v.selected))v.selected=v.chips[0].id;
-  const boxes=document.querySelectorAll(".e_mgtgt"); if(boxes.length)v.targets=[...boxes].filter(b=>b.checked).map(b=>b.value); }
+  const boxes=document.querySelectorAll(".e_mgtgt"); if(boxes.length)v.targets=[...boxes].filter(b=>b.checked).map(b=>b.value); readChipFmt(v); }
+/* ═══════════ Motor de formato COMPARTIDO para chips (metricgroup · resultfilter · slicer) ═══════════
+   - v.chipFmt (opcional). Si no existe → aspecto idéntico a hoy (no se emite nada).
+   - 3 piezas reutilizables: chipFmtCSS(v) (render) · chipFmtEditorHTML(v) (editor) · readChipFmt(v) (lector).
+   - Defaults calcados del CSS base (.pill / .pill.on) para que abrir el editor NO cambie el look. */
+const CHIPFMT_DEFAULTS={shape:"pill",radius:10,bg:"#ffffff",fg:"#1A2B33",border:1,borderC:"#E2E8EB",shadow:false,
+  selBg:"#3D65A8",selFg:"#ffffff",selBorderC:"#3D65A8",fsize:12.5,weight:400,padX:11,padY:4,gap:6,
+  layout:"wrap",cols:4,align:"flex-start",hideTitle:false};
+function chipFmtOf(v){ return Object.assign({},CHIPFMT_DEFAULTS,v.chipFmt||{}); }
+function chipClass(v){ return v.chipFmt?(" cf-"+v.id):""; }
+function chipImg(o){ return (o&&o.img)?`<img class="cf-img" src="${escA(o.img)}">`:""; }
+function chipFmtCSS(v){ if(!v.chipFmt)return ""; const s=chipFmtOf(v); const id="cf-"+v.id;
+  const r=s.shape==="square"?"0":s.shape==="pill"?"999px":s.shape==="circle"?"50%":(s.radius+"px");
+  let pills=`gap:${s.gap}px;`;
+  if(s.layout==="line")pills+="flex-wrap:nowrap;overflow-x:auto;";
+  else if(s.layout==="grid")pills+=`display:grid;grid-template-columns:repeat(${s.cols},minmax(0,1fr));`;
+  else pills+="flex-wrap:wrap;";
+  if(s.layout!=="grid")pills+=`justify-content:${s.align};`;
+  let pill=`border-radius:${r};background:${s.bg};color:${s.fg};border:${s.border}px solid ${s.border?s.borderC:"transparent"};font-size:${s.fsize}px;font-weight:${s.weight};padding:${s.padY}px ${s.padX}px;`+(s.shadow?"box-shadow:0 2px 6px rgba(20,40,70,.18);":"");
+  if(s.shape==="circle"){const d=Math.max(40,Math.round(s.fsize*3));pill+=`width:${d}px;height:${d}px;padding:0;display:inline-flex;align-items:center;justify-content:center;`;}
+  const on=`background:${s.selBg};color:${s.selFg};border-color:${s.selBorderC};`;
+  return `<style>.${id} .pills{${pills}}.${id} .pill{${pill}}.${id} .pill.on{${on}}`+(s.hideTitle?`.${id} .sl-l{display:none}`:"")+`.${id} .cf-img{width:18px;height:18px;border-radius:${s.shape==="circle"?"50%":"4px"};object-fit:cover;vertical-align:middle;margin-right:6px}</style>`; }
+window.cfSeg=(el)=>{ const seg=el.parentElement; seg.querySelectorAll("span").forEach(x=>x.classList.toggle("on",x===el)); el.dispatchEvent(new Event("input",{bubbles:true})); };
+function chipFmtEditorHTML(v){ const s=chipFmtOf(v);
+  const seg=(k,opts)=>`<div class="seg" data-cf="${k}" style="display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden">${opts.map(([val,lab])=>`<span data-v="${val}" onclick="cfSeg(this)" class="${String(s[k])===String(val)?"on":""}" style="padding:4px 9px;font-size:12px;font-weight:600;cursor:pointer;border-right:1px solid var(--border)">${lab}</span>`).join("")}</div>`;
+  return `<div class="sec collapsed" style="margin-top:8px"><div class="sech">Formato · motor (compartido)</div>
+    <div class="hint" style="margin:-2px 0 8px">Mismo motor para grupos de métricas, filtros y slicers. Sin tocar = look por defecto (idéntico a hoy).</div>
+    <div class="sec collapsed"><div class="sech">Forma</div>
+      <div class="row"><div><label>Forma</label>${seg("shape",[["square","Cuadr."],["rounded","Redond."],["pill","Píldora"],["circle","Círculo"]])}</div><div><label>Radio (si redondeada)</label><input id="e_cf_radius" type="number" min="0" value="${s.radius}"></div></div></div>
+    <div class="sec collapsed"><div class="sech">Colores</div>
+      <div class="row"><div><label>Fondo</label>${colorField("e_cf_bg",s.bg)}</div><div><label>Texto</label>${colorField("e_cf_fg",s.fg)}</div></div>
+      <div class="row"><div><label>Borde (px)</label><input id="e_cf_border" type="number" min="0" max="4" value="${s.border}"></div><div><label>Color borde</label>${colorField("e_cf_borderc",s.borderC)}</div></div>
+      <label class="fxrow2" style="display:flex;gap:7px;align-items:center;margin-top:6px"><input type="checkbox" id="e_cf_shadow" ${s.shadow?"checked":""}> Sombra</label></div>
+    <div class="sec collapsed"><div class="sech">Seleccionado</div>
+      <div class="row"><div><label>Fondo</label>${colorField("e_cf_selbg",s.selBg)}</div><div><label>Texto</label>${colorField("e_cf_selfg",s.selFg)}</div><div><label>Borde</label>${colorField("e_cf_selbc",s.selBorderC)}</div></div></div>
+    <div class="sec collapsed"><div class="sech">Texto y tamaño</div>
+      <div class="row"><div><label>Tamaño letra</label><input id="e_cf_fsize" type="number" step="0.5" value="${s.fsize}"></div><div><label>Grosor</label>${seg("weight",[["400","Normal"],["600","Semi"],["800","Negrita"]])}</div></div>
+      <div class="row"><div><label>Relleno X</label><input id="e_cf_padx" type="number" value="${s.padX}"></div><div><label>Relleno Y</label><input id="e_cf_pady" type="number" value="${s.padY}"></div><div><label>Separación</label><input id="e_cf_gap" type="number" value="${s.gap}"></div></div></div>
+    <div class="sec collapsed"><div class="sech">Disposición</div>
+      <div class="row"><div><label>Reparto</label>${seg("layout",[["wrap","Filas"],["line","Una línea"],["grid","Rejilla"]])}</div><div><label>Columnas (rejilla)</label><input id="e_cf_cols" type="number" min="1" max="8" value="${s.cols}"></div></div>
+      <div class="row"><div><label>Alineación</label>${seg("align",[["flex-start","Izq."],["center","Centro"],["space-between","Justif."]])}</div></div></div>
+    <div class="sec collapsed"><div class="sech">Contenedor</div>
+      <label class="fxrow2" style="display:flex;gap:7px;align-items:center"><input type="checkbox" id="e_cf_hidetitle" ${s.hideTitle?"checked":""}> Ocultar el título del visual</label></div>
+    <div class="hint" style="margin-top:8px">Pendiente (siguiente paso): chips/desplegable, imagen por opción (URL del bucket), buscador y fallback responsive.</div>
+  </div>`; }
+function readChipFmt(v){ if(!$("e_cf_bg"))return; const g=(id,d)=>{const e=$(id);return e?e.value:d;};
+  const onv=k=>{const s=document.querySelector(`.seg[data-cf="${k}"] span.on`);return s?s.dataset.v:undefined;};
+  const f={ shape:onv("shape")||"pill", radius:+g("e_cf_radius",10), bg:g("e_cf_bg","#ffffff"), fg:g("e_cf_fg","#1A2B33"),
+    border:+g("e_cf_border",1), borderC:g("e_cf_borderc","#E2E8EB"), shadow:!!($("e_cf_shadow")&&$("e_cf_shadow").checked),
+    selBg:g("e_cf_selbg","#3D65A8"), selFg:g("e_cf_selfg","#ffffff"), selBorderC:g("e_cf_selbc","#3D65A8"),
+    fsize:+g("e_cf_fsize",12.5), weight:+(onv("weight")||400), padX:+g("e_cf_padx",11), padY:+g("e_cf_pady",4), gap:+g("e_cf_gap",6),
+    layout:onv("layout")||"wrap", cols:+g("e_cf_cols",4), align:onv("align")||"flex-start", hideTitle:!!($("e_cf_hidetitle")&&$("e_cf_hidetitle").checked) };
+  if(JSON.stringify(f)===JSON.stringify(CHIPFMT_DEFAULTS))delete v.chipFmt; else v.chipFmt=f; }
 /* content: qué editor de SQL/contenido mostrar · title: none|only|full · engine: echarts|html */
 const VIS={
   bar:   {engine:"echarts",menu:true,needsRows:true,effects:true,content:"sql",title:"full",shape:"<code>k</code>,<code>v</code> (+<code>series</code>).",render:renderChart,formato:fmtChart,read:readGraphic,defaults:t=>({type:t,sql:SQL.prodCanal,color:"#3D65A8",fmt:"money",dataLabels:"top"})},
