@@ -2721,6 +2721,43 @@ function aggArr(arr,rule){ const v=arr.filter(x=>typeof x==="number"); if(!v.len
 /* C3 · estilo inline de total (compartido matriz+tabla) y lectura del grid de marcado */
 function totInlineStyle(o){ if(!o)return ""; let x=""; if(o.bg)x+="background:"+o.bg+" !important;"; if(o.fg)x+="color:"+o.fg+" !important;"; x+="font-weight:"+(o.bold!==false?"700":"500")+";"; if(o.border)x+="border:1px solid #aab8c2;"; return x; }
 function readTotMk(kind){ const g=$("totgrid_"+kind); if(!g||g.dataset.ready!=="1")return undefined; const o={}; g.querySelectorAll(".totmk-row").forEach(r=>{ const lab=(r.querySelector(".tm-label")||{}).value; if(!lab)return; const e={}; if(r.querySelector(".tm-bgon")&&r.querySelector(".tm-bgon").checked)e.bg=r.querySelector(".tm-bg").value; if(r.querySelector(".tm-fgon")&&r.querySelector(".tm-fgon").checked)e.fg=r.querySelector(".tm-fg").value; e.bold=!!(r.querySelector(".tm-bold")&&r.querySelector(".tm-bold").checked); if(r.querySelector(".tm-bd")&&r.querySelector(".tm-bd").checked)e.border=true; o[lab]=e; }); return o; }
+/* C4 · pintado manual de color (fijo, no condicional). v.paint = [{t,k,bg,fg,bold,border}]
+   t: col|colHead|row|rowHead|cell|pos|headRow. k: etiqueta, "fila|col", o "r,c" (fila 0 = títulos). */
+function paintInline(e){ if(!e)return ""; let x=""; if(e.bg)x+="background:"+e.bg+" !important;"; if(e.fg)x+="color:"+e.fg+" !important;"; if(e.bold)x+="font-weight:700;"; if(e.border)x+="border:1px solid #aab8c2;"; return x; }
+function paintIndex(v){ const P=v&&v.paint; if(!P||!P.length)return null; const idx={col:{},colHead:{},row:{},rowHead:{},cell:{},pos:{},headRow:""};
+  P.forEach(e=>{ const s=paintInline(e); if(!s)return; const t=e.t, k=(e.k==null?"":String(e.k));
+    if(t==="headRow"){ idx.headRow+=s; return; }
+    if(t==="cell"){ const i=k.indexOf("|"); if(i<0)return; const key=k.slice(0,i).trim()+"||"+k.slice(i+1).trim(); idx.cell[key]=(idx.cell[key]||"")+s; return; }
+    if(t==="pos"){ const p=k.split(","); if(p.length<2)return; const key=parseInt(p[0],10)+","+parseInt(p[1],10); idx.pos[key]=(idx.pos[key]||"")+s; return; }
+    if(idx[t]&&typeof idx[t]==="object"){ idx[t][k]=(idx[t][k]||"")+s; } });
+  return idx; }
+function paintAt(idx,rowLabel,colLabel,posR,posC){ if(!idx)return ""; let s="";
+  if(colLabel!=null&&idx.col[colLabel])s+=idx.col[colLabel];
+  if(rowLabel!=null&&idx.row[rowLabel])s+=idx.row[rowLabel];
+  if(idx.pos[posR+","+posC])s+=idx.pos[posR+","+posC];
+  if(rowLabel!=null&&colLabel!=null&&idx.cell[rowLabel+"||"+colLabel])s+=idx.cell[rowLabel+"||"+colLabel];
+  return s; }
+function paintHeadCell(idx,colLabel,posC){ if(!idx)return ""; let s=idx.headRow||""; if(colLabel!=null&&idx.colHead[colLabel])s+=idx.colHead[colLabel]; if(idx.pos["0,"+posC])s+=idx.pos["0,"+posC]; return s; }
+function pRowHead(idx,rowLabel){ return idx?(idx.rowHead[rowLabel]||""):""; }
+function paintRowHTML(e){ e=e||{}; const T=[["col","Columna"],["colHead","Título col."],["row","Fila"],["rowHead","Título fila"],["cell","Celda (fila|col)"],["pos","Celda (pos r,c)"],["headRow","Fila títulos"]];
+  return `<div class="paint-row" style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:5px">
+    <select class="pt-t" style="width:126px">${T.map(([k,l])=>`<option value="${k}" ${e.t===k?"selected":""}>${l}</option>`).join("")}</select>
+    <input class="pt-k" type="text" placeholder="destino" value="${escA(e.k==null?"":e.k)}" style="width:128px">
+    <label class="fxrow2" style="margin:0"><input type="checkbox" class="pt-bgon" ${e.bg?"checked":""}>fondo</label><input type="color" class="pt-bg" value="${e.bg||"#fff3cd"}" style="width:30px;height:26px;padding:1px;border:1px solid var(--border);border-radius:6px">
+    <label class="fxrow2" style="margin:0"><input type="checkbox" class="pt-fgon" ${e.fg?"checked":""}>texto</label><input type="color" class="pt-fg" value="${e.fg||"#1a2b33"}" style="width:30px;height:26px;padding:1px;border:1px solid var(--border);border-radius:6px">
+    <label class="fxrow2" style="margin:0"><input type="checkbox" class="pt-bold" ${e.bold?"checked":""}>negrita</label>
+    <label class="fxrow2" style="margin:0"><input type="checkbox" class="pt-bd" ${e.border?"checked":""}>borde</label>
+    <button type="button" class="sm" onclick="this.closest('.paint-row').remove()">✕</button>
+  </div>`; }
+window.paintAddRow=()=>{ const g=$("paintgrid"); if(g)g.insertAdjacentHTML("beforeend",paintRowHTML({})); };
+function secPaint(v){ const st=(v.type==="table"?TBL_STATE:MX_STATE)[v.id]||{}; const cols=(v.type==="table"?(COLORDER[v.id]||[]):(st.colLabels||[])); const rowL=st.rowLabels||[]; const P=v.paint||[];
+  return `<div class="sec collapsed"><div class="sech">Colores · pintado manual</div>
+    <div class="hint" style="margin-bottom:4px">Color fijo (no condicional). Destino por etiqueta (columna/fila), por celda <code>Fila|Columna</code>, o por posición <code>r,c</code> (fila 0 = títulos). El pintado manual manda sobre heat/totales.</div>
+    <div id="paintgrid">${P.map(e=>paintRowHTML(e)).join("")}</div>
+    <button type="button" class="sm" style="margin-top:4px" onclick="paintAddRow()">＋ añadir color</button>
+    ${(cols.length||rowL.length)?`<div class="hint" style="margin-top:4px">${cols.length?`Columnas: ${cols.map(c=>`<code>${esc(c)}</code>`).join(" ")}`:""}${rowL.length?`<br>Filas: ${rowL.slice(0,25).map(l=>`<code>${esc(l)}</code>`).join(" ")}`:""}</div>`:`<div class="hint" style="margin-top:4px">Dibuja el visual y reabre el editor para ver las etiquetas disponibles.</div>`}
+  </div>`; }
+function readPaint(v){ const g=$("paintgrid"); if(!g)return; const out=[]; g.querySelectorAll(".paint-row").forEach(r=>{ const t=(r.querySelector(".pt-t")||{}).value; const k=(r.querySelector(".pt-k")||{}).value||""; const e={t}; if(t!=="headRow")e.k=k.trim(); const bgon=r.querySelector(".pt-bgon"); if(bgon&&bgon.checked)e.bg=r.querySelector(".pt-bg").value; const fgon=r.querySelector(".pt-fgon"); if(fgon&&fgon.checked)e.fg=r.querySelector(".pt-fg").value; if(r.querySelector(".pt-bold")&&r.querySelector(".pt-bold").checked)e.bold=true; if(r.querySelector(".pt-bd")&&r.querySelector(".pt-bd").checked)e.border=true; if(e.bg||e.fg||e.bold||e.border)out.push(e); }); if(out.length)v.paint=out; else delete v.paint; }
 function totVars(v){ const cfg=v&&v.totStyle; if(!cfg)return ""; let o=""; const add=(k,x)=>{o+=k+":"+x+";";};
   if(cfg.total){ const t=cfg.total; if(t.bg)add("--tot-bg",t.bg); if(t.fg)add("--tot-fg",t.fg); if(t.bold!=null)add("--tot-w",t.bold?800:500); if(t.border!=null)add("--tot-bd",t.border?"2px solid #aab8c2":"0"); }
   if(cfg.sub){ const s=cfg.sub; if(s.bg)add("--sub-bg",s.bg); if(s.fg)add("--sub-fg",s.fg); if(s.bold!=null)add("--sub-w",s.bold?800:500); if(s.border!=null)add("--sub-bd",s.border?"1px solid #c9d3db":"0"); }
@@ -2793,14 +2830,16 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   if(levels.length>=2){ return renderTableHier(v,rows,cols,cfg,st,el,isNum,fmtOf,levels); }
   st.rowLabels=[...new Set(data.map(r=>String(r[cols[0]]==null?"":r[cols[0]])))];   // C3: etiquetas para marcar filas total
   const _TR=v.totRows||null;   // C3: marcado por fila con color individual (aditivo; pisa el estilo global solo en esas filas)
-  const head=`<tr>${cols.map(c=>`<th class="${isNum(c)?'num':''}" ${v.sortable!==false?`onclick="tblSort('${v.id}','${c}')" style="cursor:pointer"`:""}>${esc(c)}${st.sortCol===c?(st.sortDir==="asc"?" ▲":" ▼"):""}</th>`).join("")}</tr>`;
-  const body=view.map(r=>{ const rk=rowKind(r); const isT=!!rk; const rowLabel=String(r[cols[0]]==null?"":r[cols[0]]); const mark=_TR&&(rowLabel in _TR)?_TR[rowLabel]:null; const tis=mark?totInlineStyle(mark):"";
+  const PI=paintIndex(v);   // C4 · pintado manual
+  const head=`<tr>${cols.map((c,ci)=>{ const sortable=v.sortable!==false; const php=paintHeadCell(PI,c,ci); return `<th class="${isNum(c)?'num':''}" style="${sortable?'cursor:pointer;':''}${php}" ${sortable?`onclick="tblSort('${v.id}','${c}')"`:""}>${esc(c)}${st.sortCol===c?(st.sortDir==="asc"?" ▲":" ▼"):""}</th>`; }).join("")}</tr>`;
+  const body=view.map((r,di)=>{ const rk=rowKind(r); const isT=!!rk; const rowLabel=String(r[cols[0]]==null?"":r[cols[0]]); const mark=_TR&&(rowLabel in _TR)?_TR[rowLabel]:null; const tis=mark?totInlineStyle(mark):"";
     const cls=[(topSet&&topSet.has(r))?"tbl-top":"", rk==="tot"?"tbl-tot":rk==="sub"?"tbl-sub":""].filter(Boolean).join(" ");
     const cfA=(cfEmits(v,"row")&&!isT&&!mark)?` data-k="${escA(rowLabel)}" onclick="cfCellClick('${v.id}','row',this.dataset.k,event)" style="cursor:pointer"`:"";
-    return `<tr${cls?` class="${cls}"`:""}${cfA}>${cols.map(c=>{ const cc=cfg[c]||{}; const val=r[c]; const num=isNum(c)&&typeof val==="number"; let style="",inner;
+    return `<tr${cls?` class="${cls}"`:""}${cfA}>${cols.map((c,ci)=>{ const cc=cfg[c]||{}; const val=r[c]; const num=isNum(c)&&typeof val==="number"; let style="",inner;
       const aHeat=cc.heat&&stats[c]&&(mark?(cc.totalCond&&!mark.bg):!isT); const aBar=cc.bar&&stats[c]&&(mark?cc.totalCond:!isT);
       if(cc.spark||num){ const R=resolveCell(val,num?fmtOf(c):null,cc,stats[c],{spark:true,heat:aHeat,bar:aBar,totStyle:tis}); style=R.style; inner=R.inner; }
       else { inner=esc(val); style=tis; }
+      style+=paintAt(PI,rowLabel,c,di+1,ci)+(ci===0?pRowHead(PI,rowLabel):"");
       return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("")}</tr>`; }).join("");
   let totals=""; if(v.totals&&!hasRK){ totals=`<tr class="tbl-tot">${cols.map((c,i)=>{ if(i===0)return `<td>Total</td>`; const cc=cfg[c]||{}; const s=_aggCol(data,c,isNum,cc); return `<td class="num">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
   let pager=""; if(ps>0&&total>ps){ const pages=Math.ceil(total/ps); pager=`<div class="tbl-pager">${page>0?`<button class="sm" onclick="tblPage('${v.id}',${page-1})">‹</button>`:""}<span>${page+1} / ${pages} · ${total} filas</span>${page<pages-1?`<button class="sm" onclick="tblPage('${v.id}',${page+1})">›</button>`:""}</div>`; }
@@ -2849,22 +2888,23 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
   else if(AX==="col")colvals.forEach(c=>{let mn=Infinity,mx=-Infinity;rowvals.forEach(rw=>{if(isTotRow(rw))return; const d=disp(rw,c);if(d!=null){if(d<mn)mn=d;if(d>mx)mx=d;}});rng["c:"+c]={mn:isFinite(mn)?mn:0,mx:isFinite(mx)?mx:1};});
   const rangeFor=(rw,c)=> AX==="row"?(rng["r:"+rw]||gR) : AX==="col"?(rng["c:"+c]||gR) : gR;
   const tcls=(rw,c)=>(isTotCol(c)?" tot totcol":"")+(isTotRow(rw)&&!isTotCol(c)?" tot":"");
-  const cellHTML=(rw,c)=>{ const key=rw+"||"+c; if(!(key in cell))return `<td class="num${tcls(rw,c)}"></td>`; const isT=isTotCol(c)||isTotRow(rw); const ts=(isT&&_cfgTot)?totStyFor(rw,c):null; const d=disp(rw,c); const F=fmtFor(rw,c); const R=rangeFor(rw,c);
+  const PI=paintIndex(v);   // C4 · pintado manual
+  const cellHTML=(rw,c,ri,ci)=>{ const pA=paintAt(PI,rw,c,ri+1,ci+1); const key=rw+"||"+c; if(!(key in cell))return `<td class="num${tcls(rw,c)}" style="${pA}"></td>`; const isT=isTotCol(c)||isTotRow(rw); const ts=(isT&&_cfgTot)?totStyFor(rw,c):null; const d=disp(rw,c); const F=fmtFor(rw,c); const R=rangeFor(rw,c);
     const Rc=resolveCell(d,F.fmt,F,R,{heat:(F.heat&&(!isT||(_cfgTot&&!(ts&&ts.bg)))),bar:(F.bar&&(!isT||_cfgTot)),totStyle:ts?totInline(ts):null});
-    return `<td class="num${tcls(rw,c)}" style="${Rc.style}">${Rc.inner}</td>`; };
+    return `<td class="num${tcls(rw,c)}" style="${Rc.style}${pA}">${Rc.inner}</td>`; };
   const arrR=by=>(st.rowSort&&st.rowSort.by===by)?(st.rowSort.dir==="asc"?" ▲":" ▼"):""; const arrC=by=>(st.colSort&&st.colSort.by===by)?(st.colSort.dir==="asc"?" ▲":" ▼"):""; const cp=s=>esc(String(s));
   const active=st.rowSort||st.colSort;
-  const corner=(clickable&&active)?`<th style="cursor:pointer;text-align:center" title="Restablecer orden" onclick="mxReset('${v.id}')">↺</th>`:`<th></th>`;
-  const thCol=c=>{ const tc=isTotCol(c)?" tot totcol":""; const csty=(_cfgTot&&isTotCol(c))?totInline(_TC[String(c)]):""; if(!clickable)return `<th class="num${tc}" style="${csty}">${esc(c)}</th>`;
-    if(cfEmits(v,"col")&&!isTotCol(c))return `<th class="num${tc}" style="cursor:pointer" title="Filtrar por esta columna" onclick="cfCellClick('${v.id}','col','${cp(c)}',event)">${esc(c)}<span class="mx-sort" title="ordenar filas por esta columna" onclick="event.stopPropagation();mxSortRows('${v.id}','${cp(c)}')">⇅</span>${arrR(c)}</th>`;
-    return `<th class="num${tc}" style="cursor:pointer;${csty}" title="Ordenar filas por esta columna" onclick="mxSortRows('${v.id}','${cp(c)}')">${esc(c)}${arrR(c)}</th>`; };
+  const corner=(clickable&&active)?`<th style="cursor:pointer;text-align:center;${paintHeadCell(PI,null,0)}" title="Restablecer orden" onclick="mxReset('${v.id}')">↺</th>`:`<th style="${paintHeadCell(PI,null,0)}"></th>`;
+  const thCol=(c,ci)=>{ const tc=isTotCol(c)?" tot totcol":""; const csty=(_cfgTot&&isTotCol(c))?totInline(_TC[String(c)]):""; const php=paintHeadCell(PI,c,ci+1); if(!clickable)return `<th class="num${tc}" style="${csty}${php}">${esc(c)}</th>`;
+    if(cfEmits(v,"col")&&!isTotCol(c))return `<th class="num${tc}" style="cursor:pointer;${php}" title="Filtrar por esta columna" onclick="cfCellClick('${v.id}','col','${cp(c)}',event)">${esc(c)}<span class="mx-sort" title="ordenar filas por esta columna" onclick="event.stopPropagation();mxSortRows('${v.id}','${cp(c)}')">⇅</span>${arrR(c)}</th>`;
+    return `<th class="num${tc}" style="cursor:pointer;${csty}${php}" title="Ordenar filas por esta columna" onclick="mxSortRows('${v.id}','${cp(c)}')">${esc(c)}${arrR(c)}</th>`; };
   const thTot=clickable?`<th class="num tot totcol" style="cursor:pointer" title="Ordenar filas por el total" onclick="mxSortRows('${v.id}','__total__')">Total${arrR("__total__")}</th>`:`<th class="num tot totcol">Total</th>`;
-  const tdRow=rw=>{ const tc=isTotRow(rw)?" tot":""; const rsty=(_cfgTot&&isTotRow(rw))?totInline(_TR[String(rw)]):""; if(!clickable)return `<td class="${tc.trim()}" style="${rsty}">${esc(rw)}</td>`;
-    if(cfEmits(v,"row")&&!isTotRow(rw))return `<td class="${tc.trim()}" style="cursor:pointer" title="Filtrar por esta fila" onclick="cfCellClick('${v.id}','row','${cp(rw)}',event)">${esc(rw)}<span class="mx-sort" title="ordenar columnas por esta fila" onclick="event.stopPropagation();mxSortCols('${v.id}','${cp(rw)}')">⇅</span>${arrC(rw)}</td>`;
-    return `<td class="${tc.trim()}" style="cursor:pointer;${rsty}" title="Ordenar columnas por esta fila" onclick="mxSortCols('${v.id}','${cp(rw)}')">${esc(rw)}${arrC(rw)}</td>`; };
+  const tdRow=(rw,ri)=>{ const tc=isTotRow(rw)?" tot":""; const rsty=(_cfgTot&&isTotRow(rw))?totInline(_TR[String(rw)]):""; const prh=pRowHead(PI,rw)+((PI&&PI.pos[(ri+1)+",0"])||""); if(!clickable)return `<td class="${tc.trim()}" style="${rsty}${prh}">${esc(rw)}</td>`;
+    if(cfEmits(v,"row")&&!isTotRow(rw))return `<td class="${tc.trim()}" style="cursor:pointer;${prh}" title="Filtrar por esta fila" onclick="cfCellClick('${v.id}','row','${cp(rw)}',event)">${esc(rw)}<span class="mx-sort" title="ordenar columnas por esta fila" onclick="event.stopPropagation();mxSortCols('${v.id}','${cp(rw)}')">⇅</span>${arrC(rw)}</td>`;
+    return `<td class="${tc.trim()}" style="cursor:pointer;${rsty}${prh}" title="Ordenar columnas por esta fila" onclick="mxSortCols('${v.id}','${cp(rw)}')">${esc(rw)}${arrC(rw)}</td>`; };
   const tdTot=clickable?`<td style="cursor:pointer" title="Ordenar columnas por el total" onclick="mxSortCols('${v.id}','__total__')">Total${arrC("__total__")}</td>`:`<td>Total</td>`;
-  let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${v.totalsFreeze!==false?' totfreeze':''}"><table class="dt mx${_cfgTot?' mx-cfgtot':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map(thCol).join("")+(showTot?thTot:"")+`</tr></thead><tbody>`;
-  rowvals.forEach(rw=>{h+=`<tr${isTotRow(rw)?' class="tot"':''}>${tdRow(rw)}`+colvals.map(c=>cellHTML(rw,c)).join("")+(showTot?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
+  let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${v.totalsFreeze!==false?' totfreeze':''}"><table class="dt mx${_cfgTot?' mx-cfgtot':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(showTot?thTot:"")+`</tr></thead><tbody>`;
+  rowvals.forEach((rw,ri)=>{h+=`<tr${isTotRow(rw)?' class="tot"':''}>${tdRow(rw,ri)}`+colvals.map((c,ci)=>cellHTML(rw,c,ri,ci)).join("")+(showTot?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
   if(showTot)h+=`<tr class="tot">${tdTot}`+colvals.map(c=>`<td class="num">${colTotD[c]==null?"":fmtCell(colTotD[c],ctFmt(c))}</td>`).join("")+`<td class="num totcol">${fmtCell(grand,v.fmt)}</td></tr>`;
   h+=`</tbody></table></div>`; el.innerHTML=tableFxCSS(v.id,buildFx(v))+h; }
 
@@ -3276,7 +3316,7 @@ function fmtTable(v,id){ return `
         <div class="hint">Agrupa la tabla por estas columnas en orden, plegable con ▸/▾ (subtotales en columnas aditivas). La última es la hoja; las columnas de nivel dejan de mostrarse como columnas de valor. Vacío = tabla plana.</div></div>
     </div>`; }
 /* Entrada única del editor de formato de rejilla; C3+ fusionan aquí las secciones compartidas. */
-function fmtGrid(v,id){ return v.type==="matrix" ? fmtMatrix(v) : fmtTable(v,id); }
+function fmtGrid(v,id){ const base = v.type==="matrix" ? fmtMatrix(v) : fmtTable(v,id); return base + secPaint(v); }
 function groupCtrl(v){ return CP().visuals.find(x=>x.type==="metricgroup"&&(x.id===v.group||(x.targets||[]).includes(v.id)))||null; }
 function mfRowHTML(c,hb){ c=c||{}; const heatBar=hb?`<select class="mf-heat" style="width:74px;height:28px;flex:0 0 auto"><option value="">heat…</option>${Object.keys(SCALES).map(k=>`<option value="${k}" ${c.heat===k?"selected":""}>${k}</option>`).join("")}</select><label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-bar" ${c.bar?"checked":""}>bar</label><label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-arrow" ${c.arrow?"checked":""}>▲▼</label>`:"";
   return `<div class="mfmt-row" data-cid="${escA(c.id||"")}" style="display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--border);flex-wrap:nowrap"><span style="flex:1 1 auto;min-width:120px;font-size:12.5px;font-weight:600;color:var(--teal-d)">${esc(c.label||c.id||"")}</span>${fmtComposerHTML(c.fmt)}${heatBar}</div>`; }
@@ -3366,6 +3406,7 @@ function readTable(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=r
     if(Object.keys(cols).length)v.cols=cols; else delete v.cols; }
   if($("e_totbyname"))v.totByName=$("e_totbyname").checked;
   { const _trT=readTotMk("rows"); if(_trT!==undefined){ if(Object.keys(_trT).length)v.totRows=_trT; else delete v.totRows; } }   // C3: marcado de filas total de la tabla
+  readPaint(v);   // C4: pintado manual
   if($("ts_tot_on")||$("ts_sub_on")){ const ts={};
     if($("ts_tot_on")?.checked)ts.total={bg:$("ts_tot_bg").value,fg:$("ts_tot_fg").value,bold:$("ts_tot_bold").checked,border:$("ts_tot_bd").checked};
     if($("ts_sub_on")?.checked)ts.sub={bg:$("ts_sub_bg").value,fg:$("ts_sub_fg").value,bold:$("ts_sub_bold").checked,border:$("ts_sub_bd").checked};
@@ -3381,6 +3422,7 @@ function readMatrix(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=
     if(v.fmtAxis){ const af={}; document.querySelectorAll("#axgrid .axrow").forEach(r=>{ const name=r.getAttribute("data-ax"); if(name==null)return; const o={}; const sp=readFmtComposer(r); if(sp)o.fmt=sp; const h=r.querySelector(".ax-heat")?.value; if(h)o.heat=h; if(r.querySelector(".ax-bar")?.checked)o.bar=true; if(r.querySelector(".ax-arrow")?.checked)o.arrow=true; const ag=r.querySelector(".ax-agg")?.value; if(ag)o.agg=ag; if(Object.keys(o).length)af[name]=o; }); if(Object.keys(af).length)v.axisFmt=af; else delete v.axisFmt; }
   const ts={}; if(v.totStyle&&v.totStyle.total)ts.total=v.totStyle.total; if($("ts_sub_on")?.checked)ts.sub={bg:$("ts_sub_bg").value,fg:$("ts_sub_fg").value,bold:$("ts_sub_bold").checked,border:$("ts_sub_bd").checked}; if(Object.keys(ts).length)v.totStyle=ts; else if($("ts_sub_on"))delete v.totStyle;
   const _mr=readTotMk("rows"); if(_mr!==undefined)v.totRows=_mr; const _mc=readTotMk("cols"); if(_mc!==undefined)v.totCols=_mc; }
+  readPaint(v);   // C4: pintado manual
   if(document.querySelector(".fxlist"))readFx(v); }
 function readKpi(v){ v.label=$("e_label")?.value||v.title; v.kind=$("e_kind")?.value||"money"; v.isPct=$("e_pct")?.value==="1"; if($("e_sqlcy")&&!LIVE)v.sqlCY=$("e_sqlcy").value; if($("e_sqltgt")&&!LIVE)v.sqlTGT=$("e_sqltgt").value; }
 function readHtml(v){ if($("e_sql")&&!LIVE)v.sql=$("e_sql").value; }
