@@ -2659,8 +2659,25 @@ async function renderMap(v,rows){ const ch=ensureEchart(v); if(!ch)return; await
   ch.off("click");
   applyEch(v); ch.resize(); }
 /* celda condicional compartida por tabla y matriz */
-function condStyle(d,mn,mx,heat){ if(!heat||d==null)return ""; const sc=resolveScale(heat)||SCALES.teal; const t=(d-mn)/((mx-mn)||1); return `background:${lerpColor(sc.from,sc.to,t)};`+(t>0.6?"color:#fff;":""); }
+/* ── C1 · motor de estilo de celda compartido (tabla plana/jerárquica/solo-hojas + matriz) ──
+   resolveColor: resolvedor canónico de escala heat.  resolveCell: valor → {style, inner}
+   (formato · ▲▼ · heat · barra · spark). Mismo núcleo para los 4 renders; el caller evalúa el
+   gating exacto de hoy (!isT, _cfgTot, etc.) y lo pasa como booleano. */
+function resolveColor(scale){ return resolveScale(scale)||SCALES.teal; }
+function condStyle(d,mn,mx,heat){ if(!heat||d==null)return ""; const sc=resolveColor(heat); const t=(d-mn)/((mx-mn)||1); return `background:${lerpColor(sc.from,sc.to,t)};`+(t>0.6?"color:#fff;":""); }
 function condBar(inner,d,mn,mx,bar){ if(!bar||d==null)return inner; const base=Math.min(0,mn); const t=Math.max(0,Math.min(100,(d-base)/((mx-base)||1)*100)); const bc=(typeof bar==="string")?bar:"#3D65A8"; return `<div class="tbar"><div class="tbar-f" style="width:${t.toFixed(1)}%;background:${bc}"></div><span>${inner}</span></div>`; }
+/* o = { heat, bar, spark:bool, totStyle:string|null }. rng = {mn,mx}. totStyle ya es el string
+   inline (totInline(ts)) resuelto por el caller, porque totInline es local de renderMatrix. */
+function resolveCell(val,f,cc,rng,o){ o=o||{}; cc=cc||{};
+  if(o.spark&&cc.spark) return {style:"",inner:sparkCell(val)};
+  let style="",inner;
+  if(cc.arrow){ const up=val>=0; inner=`<span style="color:${up?'#2F7A34':'#b4322a'}">${up?'▲':'▼'} ${fmtCell(Math.abs(val),f)}</span>`; }
+  else inner=fmtCell(val,f);
+  if(o.heat&&rng)style+=condStyle(val,rng.mn,rng.mx,cc.heat);
+  if(o.bar&&rng)inner=condBar(inner,val,rng.mn,rng.mx,cc.bar);
+  if(o.totStyle)style+=o.totStyle;
+  return {style,inner};
+}
 const TBL_STATE={}; const COLORDER={};
 function sparkCell(val){ const nums=String(val).split(/[,\s;|]+/).map(Number).filter(x=>!isNaN(x)); if(nums.length<2)return esc(val);
   const w=72,h=18,mn=Math.min(...nums),mx=Math.max(...nums),rg=(mx-mn)||1; const pts=nums.map((n,i)=>`${((i/(nums.length-1))*w).toFixed(1)},${(h-((n-mn)/rg)*h).toFixed(1)}`).join(" ");
@@ -2724,8 +2741,7 @@ function renderTableHier(v,rows,cols,cfg,st,el,isNum,fmtOf,levels){
     const sub=valueCols.map(c=>{ const s=_subtot(n.rows,c,isNum,cfg[c]||{}); return `<td class="num">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("");
     out.push(`<tr class="tbl-sub"><td style="padding-left:${pad}px;cursor:pointer" onclick="tblToggle('${v.id}','${escA(pk)}')"><span style="display:inline-block;width:12px;color:#6d7683">${open?"▾":"▸"}</span> <b>${esc(n.key)}</b> <span style="color:#9aa4ab;font-weight:400">(${n.rows.length})</span></td>${sub}</tr>`);
     if(open){ if(n.kids)walk(n.kids,depth+1,pk); else sortLeaves(n.rows).forEach(r=>{ const cells=valueCols.map(c=>{ const cc=cfg[c]||{}; const val=r[c]; const num=isNum(c)&&typeof val==="number"; let style="",inner;
-        if(cc.spark)inner=sparkCell(val);
-        else if(num){ const f=fmtOf(c); if(cc.arrow){const up=val>=0;inner=`<span style="color:${up?'#2F7A34':'#b4322a'}">${up?'▲':'▼'} ${fmtCell(Math.abs(val),f)}</span>`;} else inner=fmtCell(val,f); if(cc.heat&&stats[c])style+=condStyle(val,stats[c].mn,stats[c].mx,cc.heat); if(cc.bar&&stats[c])inner=condBar(inner,val,stats[c].mn,stats[c].mx,cc.bar); }
+        if(cc.spark||num){ const R=resolveCell(val,num?fmtOf(c):null,cc,stats[c],{spark:true,heat:(cc.heat&&stats[c]),bar:(cc.bar&&stats[c])}); style=R.style; inner=R.inner; }
         else inner=esc(val);
         return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("");
       out.push(`<tr><td style="padding-left:${(depth+1)*18}px">${esc(r[leafLabel]==null?"":r[leafLabel])}</td>${cells}</tr>`); }); }
@@ -2751,7 +2767,7 @@ function renderHierLeafOnly(v,rows,cfg,st,el,isNum,fmtOf,leafLabel,valueCols){
   const cfRow=cfEmits(v,"row");
   const body=leaves.map(n=>{ const cfA=cfRow?` data-k="${escA(n.key)}" onclick="cfCellClick('${v.id}','row',this.dataset.k,event)" style="cursor:pointer"`:"";
     const cells=valueCols.map(c=>{ const cc=cfg[c]||{}; const s=valOf(n,c); const num=isNum(c)&&typeof s==="number"; let style="",inner;
-      if(num){ const f=fmtOf(c); if(cc.arrow){const up=s>=0;inner=`<span style="color:${up?'#2F7A34':'#b4322a'}">${up?'▲':'▼'} ${fmtCell(Math.abs(s),f)}</span>`;} else inner=fmtCell(s,f); if(cc.heat&&lstats[c])style+=condStyle(s,lstats[c].mn,lstats[c].mx,cc.heat); if(cc.bar&&lstats[c])inner=condBar(inner,s,lstats[c].mn,lstats[c].mx,cc.bar); }
+      if(num){ const R=resolveCell(s,fmtOf(c),cc,lstats[c],{heat:(cc.heat&&lstats[c]),bar:(cc.bar&&lstats[c])}); style=R.style; inner=R.inner; }
       else inner = s==null?"":esc(s);
       return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("");
     return `<tr${cfA}><td>${esc(n.key)}</td>${cells}</tr>`; }).join("");
@@ -2775,15 +2791,9 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   const head=`<tr>${cols.map(c=>`<th class="${isNum(c)?'num':''}" ${v.sortable!==false?`onclick="tblSort('${v.id}','${c}')" style="cursor:pointer"`:""}>${esc(c)}${st.sortCol===c?(st.sortDir==="asc"?" ▲":" ▼"):""}</th>`).join("")}</tr>`;
   const body=view.map(r=>{ const rk=rowKind(r); const isT=!!rk; const cls=[(topSet&&topSet.has(r))?"tbl-top":"", rk==="tot"?"tbl-tot":rk==="sub"?"tbl-sub":""].filter(Boolean).join(" ");
     const cfA=(cfEmits(v,"row")&&!isT)?` data-k="${escA(String(r[cols[0]]==null?"":r[cols[0]]))}" onclick="cfCellClick('${v.id}','row',this.dataset.k,event)" style="cursor:pointer"`:"";
-    return `<tr${cls?` class="${cls}"`:""}${cfA}>${cols.map(c=>{ const cc=cfg[c]||{}; const val=r[c]; const num=isNum(c)&&typeof val==="number"; let style="";
-      let inner;
-      if(cc.spark){ inner=sparkCell(val); }
-      else if(num){ const f=fmtOf(c);
-        if(cc.arrow){ const up=val>=0; inner=`<span style="color:${up?'#2F7A34':'#b4322a'}">${up?'▲':'▼'} ${fmtCell(Math.abs(val),f)}</span>`; }
-        else inner=fmtCell(val,f);
-        if(cc.heat&&stats[c]&&!isT)style+=condStyle(val,stats[c].mn,stats[c].mx,cc.heat);
-        if(cc.bar&&stats[c]&&!isT)inner=condBar(inner,val,stats[c].mn,stats[c].mx,cc.bar);
-      } else inner=esc(val);
+    return `<tr${cls?` class="${cls}"`:""}${cfA}>${cols.map(c=>{ const cc=cfg[c]||{}; const val=r[c]; const num=isNum(c)&&typeof val==="number"; let style="",inner;
+      if(cc.spark||num){ const R=resolveCell(val,num?fmtOf(c):null,cc,stats[c],{spark:true,heat:(cc.heat&&stats[c]&&!isT),bar:(cc.bar&&stats[c]&&!isT)}); style=R.style; inner=R.inner; }
+      else inner=esc(val);
       return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("")}</tr>`; }).join("");
   let totals=""; if(v.totals&&!hasRK){ totals=`<tr class="tbl-tot">${cols.map((c,i)=>{ if(i===0)return `<td>Total</td>`; const cc=cfg[c]||{}; const s=_aggCol(data,c,isNum,cc); return `<td class="num">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
   let pager=""; if(ps>0&&total>ps){ const pages=Math.ceil(total/ps); pager=`<div class="tbl-pager">${page>0?`<button class="sm" onclick="tblPage('${v.id}',${page-1})">‹</button>`:""}<span>${page+1} / ${pages} · ${total} filas</span>${page<pages-1?`<button class="sm" onclick="tblPage('${v.id}',${page+1})">›</button>`:""}</div>`; }
@@ -2832,12 +2842,9 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
   else if(AX==="col")colvals.forEach(c=>{let mn=Infinity,mx=-Infinity;rowvals.forEach(rw=>{if(isTotRow(rw))return; const d=disp(rw,c);if(d!=null){if(d<mn)mn=d;if(d>mx)mx=d;}});rng["c:"+c]={mn:isFinite(mn)?mn:0,mx:isFinite(mx)?mx:1};});
   const rangeFor=(rw,c)=> AX==="row"?(rng["r:"+rw]||gR) : AX==="col"?(rng["c:"+c]||gR) : gR;
   const tcls=(rw,c)=>(isTotCol(c)?" tot totcol":"")+(isTotRow(rw)&&!isTotCol(c)?" tot":"");
-  const cellHTML=(rw,c)=>{ const key=rw+"||"+c; if(!(key in cell))return `<td class="num${tcls(rw,c)}"></td>`; const isT=isTotCol(c)||isTotRow(rw); const ts=(isT&&_cfgTot)?totStyFor(rw,c):null; const d=disp(rw,c); const F=fmtFor(rw,c); const R=rangeFor(rw,c); let style="",inner=fmtCell(d,F.fmt);
-    if(F.arrow){ const up=d>=0; inner=`<span style="color:${up?'#2F7A34':'#b4322a'}">${up?'▲':'▼'} ${fmtCell(Math.abs(d),F.fmt)}</span>`; }
-    if(F.heat && (!isT || (_cfgTot && !(ts&&ts.bg))))style+=condStyle(d,R.mn,R.mx,F.heat);
-    if(F.bar && (!isT || _cfgTot))inner=condBar(inner,d,R.mn,R.mx,F.bar);
-    if(ts)style+=totInline(ts);
-    return `<td class="num${tcls(rw,c)}" style="${style}">${inner}</td>`; };
+  const cellHTML=(rw,c)=>{ const key=rw+"||"+c; if(!(key in cell))return `<td class="num${tcls(rw,c)}"></td>`; const isT=isTotCol(c)||isTotRow(rw); const ts=(isT&&_cfgTot)?totStyFor(rw,c):null; const d=disp(rw,c); const F=fmtFor(rw,c); const R=rangeFor(rw,c);
+    const Rc=resolveCell(d,F.fmt,F,R,{heat:(F.heat&&(!isT||(_cfgTot&&!(ts&&ts.bg)))),bar:(F.bar&&(!isT||_cfgTot)),totStyle:ts?totInline(ts):null});
+    return `<td class="num${tcls(rw,c)}" style="${Rc.style}">${Rc.inner}</td>`; };
   const arrR=by=>(st.rowSort&&st.rowSort.by===by)?(st.rowSort.dir==="asc"?" ▲":" ▼"):""; const arrC=by=>(st.colSort&&st.colSort.by===by)?(st.colSort.dir==="asc"?" ▲":" ▼"):""; const cp=s=>esc(String(s));
   const active=st.rowSort||st.colSort;
   const corner=(clickable&&active)?`<th style="cursor:pointer;text-align:center" title="Restablecer orden" onclick="mxReset('${v.id}')">↺</th>`:`<th></th>`;
