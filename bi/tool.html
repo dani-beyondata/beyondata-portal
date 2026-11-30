@@ -189,6 +189,7 @@
   table.dt tr.tbl-sub td{border-top:var(--sub-bd,0);font-weight:var(--sub-w,700);background:var(--sub-bg,#f3f6f8);color:var(--sub-fg,#55606e)}
   .tbl-wrap.totfreeze table.dt tbody tr.tbl-tot td,.tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{position:sticky;bottom:0;z-index:2}
   .tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{background:#e9eff5}
+.dt.mx tbody tr.mx-sub td{background:var(--sub-bg,#f3f6f8);color:var(--sub-fg,#55606e);font-weight:var(--sub-w,700)}
   table.dt td.totcol,table.dt th.totcol{border-left:var(--tot-bd,2px solid #aab8c2);font-weight:var(--tot-w,800);background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F)}
   /* C5 · cuadrícula personalizable. Solo aplica con .bd-grid; sin esa clase, nada cambia. */
   .dt.bd-grid tbody tr:not(.tbl-tot):not(.tbl-sub):not(.tot) td{border-top:var(--gh,1px solid var(--border))}
@@ -2918,7 +2919,9 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
   const ctFmt=c=>(AX0==="col"&&AF0[c]&&AF0[c].fmt)?AF0[c].fmt:v.fmt;
   const st=MX_STATE[v.id]=MX_STATE[v.id]||{}; st.rowLabels=[...new Set(rows.map(r=>r.row))]; st.colLabels=[...new Set(rows.map(r=>r.col))]; st.rowFmt=dataFmt; const clickable=v.sortable!==false;
   const _TR=v.totRows, _TC=v.totCols, _cfgTot=!!(_TR||_TC), _nameTot=x=>/^total(es)?$/i.test(String(x));
-  const isTotCol=c=> _TC ? (String(c) in _TC) : _nameTot(c); const isTotRow=rw=> _TR ? (String(rw) in _TR) : _nameTot(rw);
+  const _hasRK=!!(rows.length&&('_rowkind'in rows[0])); const _mxRK={}; if(_hasRK)rows.forEach(r=>{ const k=String(r._rowkind==null?"":r._rowkind).toLowerCase(); _mxRK[r.row]=k==="total"?"tot":(k==="subtotal"||k==="sub")?"sub":""; });
+  const rowType=rw=> _hasRK ? (_mxRK[String(rw)]||"") : ((_TR?(String(rw) in _TR):_nameTot(rw))?"tot":"");
+  const isTotCol=c=> _TC ? (String(c) in _TC) : _nameTot(c); const isTotRow=rw=> !!rowType(rw);
   const totStyFor=(rw,c)=>{ let o=null; if(_TR&&(String(rw) in _TR))o=Object.assign({},_TR[String(rw)]); if(_TC&&(String(c) in _TC))o=Object.assign(o||{},_TC[String(c)]); return o; };
   const totInline=totInlineStyle;   // C3: extraído a scope de módulo (lo comparte la tabla)
   if(clickable&&st.colSort&&st.colSort.by){ const by=st.colSort.by,d=st.colSort.dir==="asc"?1:-1; const kf=by==="__total__"?(c=>colTot[c]):(c=>{const k=by+"||"+c;return (k in cell)?cell[k]:-Infinity;}); colvals.sort((a,b)=>{const x=kf(a),y=kf(b);return (x>y?1:x<y?-1:0)*d;}); }
@@ -2940,7 +2943,7 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
   if(AX==="row")rowvals.forEach(rw=>{let mn=Infinity,mx=-Infinity;colvals.forEach(c=>{if(isTotCol(c))return; const d=disp(rw,c);if(d!=null){if(d<mn)mn=d;if(d>mx)mx=d;}});rng["r:"+rw]={mn:isFinite(mn)?mn:0,mx:isFinite(mx)?mx:1};});
   else if(AX==="col")colvals.forEach(c=>{let mn=Infinity,mx=-Infinity;rowvals.forEach(rw=>{if(isTotRow(rw))return; const d=disp(rw,c);if(d!=null){if(d<mn)mn=d;if(d>mx)mx=d;}});rng["c:"+c]={mn:isFinite(mn)?mn:0,mx:isFinite(mx)?mx:1};});
   const rangeFor=(rw,c)=> AX==="row"?(rng["r:"+rw]||gR) : AX==="col"?(rng["c:"+c]||gR) : gR;
-  const tcls=(rw,c)=>(isTotCol(c)?" tot totcol":"")+(isTotRow(rw)&&!isTotCol(c)?" tot":"");
+  const tcls=(rw,c)=>(isTotCol(c)?" tot totcol":"")+(rowType(rw)==="tot"&&!isTotCol(c)?" tot":"");
   const PI=paintIndex(v);   // C4 · pintado manual
   const BV=borderVars(v);   // C5 · cuadrícula
   const LX=borderLines(v);   // C5b · líneas de énfasis
@@ -2954,12 +2957,12 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
     if(cfEmits(v,"col")&&!isTotCol(c))return `<th class="num${tc}" style="cursor:pointer;${php}" title="Filtrar por esta columna" onclick="cfCellClick('${v.id}','col','${cp(c)}',event)">${esc(c)}<span class="mx-sort" title="ordenar filas por esta columna" onclick="event.stopPropagation();mxSortRows('${v.id}','${cp(c)}')">⇅</span>${arrR(c)}</th>`;
     return `<th class="num${tc}" style="cursor:pointer;${csty}${php}" title="Ordenar filas por esta columna" onclick="mxSortRows('${v.id}','${cp(c)}')">${esc(c)}${arrR(c)}</th>`; };
   const thTot=clickable?`<th class="num tot totcol" style="cursor:pointer" title="Ordenar filas por el total" onclick="mxSortRows('${v.id}','__total__')">Total${arrR("__total__")}</th>`:`<th class="num tot totcol">Total</th>`;
-  const tdRow=(rw,ri)=>{ const tc=isTotRow(rw)?" tot":""; const rsty=(_cfgTot&&isTotRow(rw))?totInline(_TR[String(rw)]):""; const prh=pRowHead(PI,rw)+((PI&&PI.pos[(ri+1)+",0"])||"")+cellLineCss(LX,rw,null); if(!clickable)return `<td class="${tc.trim()}" style="${rsty}${prh}">${esc(rw)}</td>`;
+  const tdRow=(rw,ri)=>{ const tc=rowType(rw)==="tot"?" tot":""; const rsty=(_cfgTot&&isTotRow(rw))?totInline(_TR[String(rw)]):""; const prh=pRowHead(PI,rw)+((PI&&PI.pos[(ri+1)+",0"])||"")+cellLineCss(LX,rw,null); if(!clickable)return `<td class="${tc.trim()}" style="${rsty}${prh}">${esc(rw)}</td>`;
     if(cfEmits(v,"row")&&!isTotRow(rw))return `<td class="${tc.trim()}" style="cursor:pointer;${prh}" title="Filtrar por esta fila" onclick="cfCellClick('${v.id}','row','${cp(rw)}',event)">${esc(rw)}<span class="mx-sort" title="ordenar columnas por esta fila" onclick="event.stopPropagation();mxSortCols('${v.id}','${cp(rw)}')">⇅</span>${arrC(rw)}</td>`;
     return `<td class="${tc.trim()}" style="cursor:pointer;${rsty}${prh}" title="Ordenar columnas por esta fila" onclick="mxSortCols('${v.id}','${cp(rw)}')">${esc(rw)}${arrC(rw)}</td>`; };
   const tdTot=clickable?`<td style="cursor:pointer" title="Ordenar columnas por el total" onclick="mxSortCols('${v.id}','__total__')">Total${arrC("__total__")}</td>`:`<td>Total</td>`;
   let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${v.totalsFreeze!==false?' totfreeze':''}"${BV.sty}><table class="dt mx${BV.cls}${_cfgTot?' mx-cfgtot':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(showTot?thTot:"")+`</tr></thead><tbody>`;
-  rowvals.forEach((rw,ri)=>{h+=`<tr${isTotRow(rw)?' class="tot"':''}>${tdRow(rw,ri)}`+colvals.map((c,ci)=>cellHTML(rw,c,ri,ci)).join("")+(showTot?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
+  rowvals.forEach((rw,ri)=>{const _rt=rowType(rw);h+=`<tr${_rt==="tot"?' class="tot"':_rt==="sub"?' class="mx-sub"':''}>${tdRow(rw,ri)}`+colvals.map((c,ci)=>cellHTML(rw,c,ri,ci)).join("")+(showTot?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
   if(showTot)h+=`<tr class="tot">${tdTot}`+colvals.map(c=>`<td class="num">${colTotD[c]==null?"":fmtCell(colTotD[c],ctFmt(c))}</td>`).join("")+`<td class="num totcol">${fmtCell(grand,v.fmt)}</td></tr>`;
   h+=`</tbody></table></div>`; el.innerHTML=tableFxCSS(v.id,buildFx(v))+h; }
 
