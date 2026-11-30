@@ -191,6 +191,14 @@
   .tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{background:#e9eff5}
 .dt.mx tbody tr.mx-sub td{background:var(--sub-bg,#f3f6f8);color:var(--sub-fg,#55606e);font-weight:var(--sub-w,700)}
   table.dt td.totcol,table.dt th.totcol{border-left:var(--tot-bd,2px solid #aab8c2);font-weight:var(--tot-w,800);background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F)}
+/* #109 · fijar 1ª columna (freeze lateral) — scoped a .frz1, no afecta a tablas sin la clase */
+table.dt.frz1 thead th:first-child,table.dt.frz1 tbody td:first-child{position:sticky;left:0;background:#fff;box-shadow:1px 0 0 var(--border)}
+table.dt.frz1 tbody td:first-child{z-index:1}
+table.dt.frz1 thead th:first-child{z-index:5}
+table.dt.frz1 tbody tr.tbl-tot td:first-child{background:var(--tot-bg,#e9eff5)}
+table.dt.frz1 tbody tr.tbl-sub td:first-child{background:var(--sub-bg,#f3f6f8)}
+table.dt.mx.frz1 tbody tr.tot td:first-child{background:#e9eff5}
+table.dt.mx.frz1 tbody tr.mx-sub td:first-child{background:var(--sub-bg,#f3f6f8)}
   /* C5 · cuadrícula personalizable. Solo aplica con .bd-grid; sin esa clase, nada cambia. */
   .dt.bd-grid tbody tr:not(.tbl-tot):not(.tbl-sub):not(.tot) td{border-top:var(--gh,1px solid var(--border))}
   .dt.bd-grid thead th{border-bottom:var(--gh,2px solid var(--border))}
@@ -2179,15 +2187,16 @@ function blueScale(n,i){const t=n<=1?0:i/(n-1);return`hsl(212 72% ${28+Math.roun
 function vBox(v){ let b=v.box; if(b==null||b==="")return null; if(typeof b==="string"){try{b=JSON.parse(b);}catch(e){return null;}} return (b&&typeof b==="object")?b:null; }
 function applyVisualBox(card,v){ const b=vBox(v); if(!b)return; const s=card.style; const px=x=>typeof x==="number"?x+"px":x;
   if(b.bg!=null) s.background=b.bg;
+  if(b.bgImage){ s.backgroundImage="url('"+String(b.bgImage).replace(/'/g,"%27")+"')"; s.backgroundSize=(b.bgFit==="contain"?"contain":"cover"); s.backgroundPosition="center"; s.backgroundRepeat="no-repeat"; }
   if(b.radius!=null) s.borderRadius=px(b.radius);
   if(b.border!=null||b.borderColor!=null){ const w=b.border==null?1:b.border; s.border=(w===0?"none":`${px(w)} solid ${b.borderColor||"#d7dbe0"}`); }
   if(b.shadow!=null) s.boxShadow=b.shadow===false?"none":b.shadow;
   if(b.opacity!=null) s.opacity=b.opacity;
-  if(b.bg!=null||b.border!=null) s.overflow="hidden"; }
+  if(b.bg!=null||b.border!=null||b.bgImage) s.overflow="hidden"; }
 /* ── Estilo del título (va en .ghead) y estilo de caja por visual, con controles (no JSON) ── */
 const BARE_TYPES=['kpi','html','text','slicer','metricgroup','resultfilter'];
 function titleStyle(v){ let s=""; if(v.titleAlign)s+="text-align:"+v.titleAlign+";"; if(v.titleColor)s+="color:"+v.titleColor+";"; if(v.titleSize)s+="font-size:"+v.titleSize+"px;"; return s; }
-function gheadHTML(v){ const ts=titleStyle(v); return `<div class="ghead"><div class="t" style="${ts}">${esc(v.title||"")}</div>${v.subtitle?`<div class="st" style="${v.titleAlign?"text-align:"+v.titleAlign+";":""}">${esc(v.subtitle)}</div>`:""}</div>`; }
+function gheadHTML(v){ if(v.hideTitle)return ""; const ts=titleStyle(v); return `<div class="ghead"><div class="t" style="${ts}">${esc(v.title||"")}</div>${v.subtitle?`<div class="st" style="${v.titleAlign?"text-align:"+v.titleAlign+";":""}">${esc(v.subtitle)}</div>`:""}</div>`; }
 const BOX_SHADOWS={none:"none",suave:"0 1px 3px rgba(16,40,50,.08)",media:"0 2px 10px rgba(16,40,50,.12)",fuerte:"0 6px 22px rgba(16,40,50,.18)"};
 function shadowLevel(val){ if(val==null)return null; for(const k in BOX_SHADOWS)if(BOX_SHADOWS[k]===val)return k; return "custom"; }
 function boxDefaults(v){ const bare=BARE_TYPES.includes(v.type);
@@ -2197,21 +2206,22 @@ function boxCurrent(v){ const cur={...boxDefaults(v)}; const b=vBox(v)||{};
   if(b.bg!=null){ cur.bg=b.bg; cur.bgOn=(b.bg!=="transparent"); }
   if(b.border!=null)cur.border=b.border; if(b.borderColor!=null)cur.borderColor=b.borderColor;
   if(b.radius!=null)cur.radius=b.radius; if(b.shadow!=null)cur.shadow=(b.shadow===false?"none":b.shadow);
-  if(b.opacity!=null)cur.opacity=b.opacity; return cur; }
+  if(b.opacity!=null)cur.opacity=b.opacity; if(b.bgImage!=null)cur.bgImage=b.bgImage; if(b.bgFit!=null)cur.bgFit=b.bgFit; return cur; }
 function boxControlsHTML(v){ const c=boxCurrent(v); const lvl=shadowLevel(c.shadow)||"none"; const hasTitle=!BARE_TYPES.includes(v.type);
   const shOpt=(k,l)=>`<option value="${k}" ${lvl===k?"selected":""}>${l}</option>`; const ta=v.titleAlign||"left"; const taOpt=(k,l)=>`<option value="${k}" ${ta===k?"selected":""}>${l}</option>`;
   const op=Math.round((c.opacity==null?1:c.opacity)*100);
   return `<div style="margin-top:7px"><label>Estilo de la caja</label>
     <div class="bxgrid">
       <div class="bxrow"><label class="bxck"><input type="checkbox" id="e_bx_bgOn" ${c.bgOn?"checked":""}> Fondo</label><input type="color" id="e_bx_bg" value="${esc(c.bgOn&&c.bg!=="transparent"?c.bg:"#ffffff")}"></div>
+      <div class="bxrow"><label class="bxck"><input type="checkbox" id="e_bx_imgOn" ${c.bgImage?"checked":""}> Imagen</label><input type="text" id="e_bx_img" value="${escA(c.bgImage||"")}" placeholder="URL de imagen (bucket)" style="flex:1 1 130px;min-width:110px"><select id="e_bx_imgfit" style="width:90px"><option value="cover" ${c.bgFit!=="contain"?"selected":""}>cubrir</option><option value="contain" ${c.bgFit==="contain"?"selected":""}>contener</option></select></div>
       <div class="bxrow"><label class="bxck"><input type="checkbox" id="e_bx_borderOn" ${c.border>0?"checked":""}> Borde</label><input type="color" id="e_bx_bordercolor" value="${esc(c.borderColor||"#e2e7ea")}"><span class="bxnum">grosor <input type="number" id="e_bx_borderw" min="0" max="6" step="1" value="${c.border||1}"> px</span></div>
       <div class="bxrow"><span class="bxlbl">Esquinas</span><input type="range" id="e_bx_radius" min="0" max="28" step="1" value="${c.radius}" oninput="this.nextElementSibling.textContent=this.value+'px'"><output>${c.radius}px</output></div>
       <div class="bxrow"><span class="bxlbl">Sombra</span><select id="e_bx_shadow">${shOpt("none","Ninguna")}${shOpt("suave","Suave")}${shOpt("media","Media")}${shOpt("fuerte","Pronunciada")}${lvl==="custom"?`<option value="custom" selected>Personalizada</option>`:""}</select></div>
       <div class="bxrow"><span class="bxlbl">Opacidad</span><input type="range" id="e_bx_opacity" min="20" max="100" step="5" value="${op}" oninput="this.nextElementSibling.textContent=this.value+'%'"><output>${op}%</output></div>
-      ${hasTitle?`<div class="bxrow"><span class="bxlbl">Título</span><select id="e_bx_talign">${taOpt("left","Izquierda")}${taOpt("center","Centro")}${taOpt("right","Derecha")}</select><label class="bxck"><input type="checkbox" id="e_bx_tcolorOn" ${v.titleColor?"checked":""}> color</label><input type="color" id="e_bx_tcolor" value="${esc(v.titleColor||"#1E3A5F")}"><span class="bxnum">tam <input type="number" id="e_bx_tsize" min="9" max="28" step="1" value="${v.titleSize||""}" placeholder="auto"> px</span></div>`:""}
+      ${hasTitle?`<div class="bxrow"><span class="bxlbl">Título</span><select id="e_bx_talign">${taOpt("left","Izquierda")}${taOpt("center","Centro")}${taOpt("right","Derecha")}</select><label class="bxck"><input type="checkbox" id="e_bx_tcolorOn" ${v.titleColor?"checked":""}> color</label><input type="color" id="e_bx_tcolor" value="${esc(v.titleColor||"#1E3A5F")}"><span class="bxnum">tam <input type="number" id="e_bx_tsize" min="9" max="28" step="1" value="${v.titleSize||""}" placeholder="auto"> px</span><label class="bxck"><input type="checkbox" id="e_bx_thide" ${v.hideTitle?"checked":""}> ocultar</label></div>`:""}
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="sm" onclick="boxReset()">↺ Restablecer</button><button type="button" class="sm" onclick="boxApplyAll()">⇊ Aplicar a todos los visuales</button></div></div>`; }
-window.boxReset=()=>{ const v=CP().visuals[_editIdx]; if(!v)return; delete v.box; delete v.titleAlign; delete v.titleColor; delete v.titleSize; attachFsEditor(v,v.id); fsPreview(); };
+window.boxReset=()=>{ const v=CP().visuals[_editIdx]; if(!v)return; delete v.box; delete v.titleAlign; delete v.titleColor; delete v.titleSize; delete v.hideTitle; attachFsEditor(v,v.id); fsPreview(); };
 window.boxApplyAll=async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; LIVE=true; try{await readEditor(v);}catch(e){} LIVE=false;
   const others=CP().visuals.filter(x=>x.id!==v.id); if(!others.length){ alert("No hay otros visuales en esta página."); return; }
   if(!confirm(`¿Aplicar este estilo (caja y título) a los otros ${others.length} visuales de la página?`))return;
@@ -2219,7 +2229,8 @@ window.boxApplyAll=async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; LIVE
   others.forEach(x=>{ if(box)x.box=JSON.parse(JSON.stringify(box)); else delete x.box;
     if(v.titleAlign!=null)x.titleAlign=v.titleAlign; else delete x.titleAlign;
     if(v.titleColor!=null)x.titleColor=v.titleColor; else delete x.titleColor;
-    if(v.titleSize!=null)x.titleSize=v.titleSize; else delete x.titleSize; });
+    if(v.titleSize!=null)x.titleSize=v.titleSize; else delete x.titleSize;
+    if(v.hideTitle)x.hideTitle=true; else delete x.hideTitle; });
   saveDash(); const stage=$("stage");
   if(stage)CP().visuals.forEach(x=>{ const card=stage.querySelector('.gcard[data-id="'+(window.CSS&&CSS.escape?CSS.escape(x.id):x.id)+'"]'); if(card){ applyVisualBox(card,x); const t=card.querySelector(".ghead .t"); if(t)t.style.cssText=titleStyle(x); } }); };
 /* ── Fondo del lienzo, por página (CP().canvas): color / gradiente / imagen (URL) + opacidad + cuadrícula.
@@ -2730,7 +2741,7 @@ function totInlineStyle(o){ if(!o)return ""; let x=""; if(o.bg)x+="background:"+
 function readTotMk(kind){ const g=$("totgrid_"+kind); if(!g||g.dataset.ready!=="1")return undefined; const o={}; g.querySelectorAll(".totmk-row").forEach(r=>{ const lab=(r.querySelector(".tm-label")||{}).value; if(!lab)return; const e={}; if(r.querySelector(".tm-bgon")&&r.querySelector(".tm-bgon").checked)e.bg=r.querySelector(".tm-bg").value; if(r.querySelector(".tm-fgon")&&r.querySelector(".tm-fgon").checked)e.fg=r.querySelector(".tm-fg").value; e.bold=!!(r.querySelector(".tm-bold")&&r.querySelector(".tm-bold").checked); if(r.querySelector(".tm-bd")&&r.querySelector(".tm-bd").checked)e.border=true; o[lab]=e; }); return o; }
 /* C4 · pintado manual de color (fijo, no condicional). v.paint = [{t,k,bg,fg,bold,border}]
    t: col|colHead|row|rowHead|cell|pos|headRow. k: etiqueta, "fila|col", o "r,c" (fila 0 = títulos). */
-function paintInline(e){ if(!e)return ""; let x=""; if(e.bg)x+="background:"+e.bg+" !important;"; if(e.fg)x+="color:"+e.fg+" !important;"; if(e.bold)x+="font-weight:700;"; if(e.border)x+="border:1px solid #aab8c2;"; return x; }
+function paintInline(e){ if(!e)return ""; let x=""; if(e.bg)x+="background:"+e.bg+" !important;"; if(e.fg)x+="color:"+e.fg+" !important;"; if(e.bold)x+="font-weight:700;"; if(e.italic)x+="font-style:italic;"; if(e.border)x+="border:1px solid #aab8c2;"; return x; }
 function paintIndex(v){ const P=v&&v.paint; if(!P||!P.length)return null; const idx={col:{},colHead:{},row:{},rowHead:{},cell:{},pos:{},headRow:""};
   P.forEach(e=>{ const s=paintInline(e); if(!s)return; const t=e.t, k=(e.k==null?"":String(e.k));
     if(t==="headRow"){ idx.headRow+=s; return; }
@@ -2753,6 +2764,7 @@ function paintRowHTML(e){ e=e||{}; const T=[["col","Columna"],["colHead","Títul
     <label class="fxrow2" style="margin:0"><input type="checkbox" class="pt-bgon" ${e.bg?"checked":""}>fondo</label><input type="color" class="pt-bg" value="${e.bg||"#fff3cd"}" style="width:30px;height:26px;padding:1px;border:1px solid var(--border);border-radius:6px">
     <label class="fxrow2" style="margin:0"><input type="checkbox" class="pt-fgon" ${e.fg?"checked":""}>texto</label><input type="color" class="pt-fg" value="${e.fg||"#1a2b33"}" style="width:30px;height:26px;padding:1px;border:1px solid var(--border);border-radius:6px">
     <label class="fxrow2" style="margin:0"><input type="checkbox" class="pt-bold" ${e.bold?"checked":""}>negrita</label>
+    <label class="fxrow2" style="margin:0"><input type="checkbox" class="pt-italic" ${e.italic?"checked":""}>cursiva</label>
     <label class="fxrow2" style="margin:0"><input type="checkbox" class="pt-bd" ${e.border?"checked":""}>borde</label>
     <button type="button" class="sm" onclick="this.closest('.paint-row').remove()">✕</button>
   </div>`; }
@@ -2764,7 +2776,7 @@ function secPaint(v){ const st=(v.type==="table"?TBL_STATE:MX_STATE)[v.id]||{}; 
     <button type="button" class="sm" style="margin-top:4px" onclick="paintAddRow()">＋ añadir color</button>
     ${(cols.length||rowL.length)?`<div class="hint" style="margin-top:4px">${cols.length?`Columnas: ${cols.map(c=>`<code>${esc(c)}</code>`).join(" ")}`:""}${rowL.length?`<br>Filas: ${rowL.slice(0,25).map(l=>`<code>${esc(l)}</code>`).join(" ")}`:""}</div>`:`<div class="hint" style="margin-top:4px">Dibuja el visual y reabre el editor para ver las etiquetas disponibles.</div>`}
   </div>`; }
-function readPaint(v){ const g=$("paintgrid"); if(!g)return; const out=[]; g.querySelectorAll(".paint-row").forEach(r=>{ const t=(r.querySelector(".pt-t")||{}).value; const k=(r.querySelector(".pt-k")||{}).value||""; const e={t}; if(t!=="headRow")e.k=k.trim(); const bgon=r.querySelector(".pt-bgon"); if(bgon&&bgon.checked)e.bg=r.querySelector(".pt-bg").value; const fgon=r.querySelector(".pt-fgon"); if(fgon&&fgon.checked)e.fg=r.querySelector(".pt-fg").value; if(r.querySelector(".pt-bold")&&r.querySelector(".pt-bold").checked)e.bold=true; if(r.querySelector(".pt-bd")&&r.querySelector(".pt-bd").checked)e.border=true; if(e.bg||e.fg||e.bold||e.border)out.push(e); }); if(out.length)v.paint=out; else delete v.paint; }
+function readPaint(v){ const g=$("paintgrid"); if(!g)return; const out=[]; g.querySelectorAll(".paint-row").forEach(r=>{ const t=(r.querySelector(".pt-t")||{}).value; const k=(r.querySelector(".pt-k")||{}).value||""; const e={t}; if(t!=="headRow")e.k=k.trim(); const bgon=r.querySelector(".pt-bgon"); if(bgon&&bgon.checked)e.bg=r.querySelector(".pt-bg").value; const fgon=r.querySelector(".pt-fgon"); if(fgon&&fgon.checked)e.fg=r.querySelector(".pt-fg").value; if(r.querySelector(".pt-bold")&&r.querySelector(".pt-bold").checked)e.bold=true; if(r.querySelector(".pt-italic")&&r.querySelector(".pt-italic").checked)e.italic=true; if(r.querySelector(".pt-bd")&&r.querySelector(".pt-bd").checked)e.border=true; if(e.bg||e.fg||e.bold||e.italic||e.border)out.push(e); }); if(out.length)v.paint=out; else delete v.paint; }
 /* C5 · bordes/cuadrícula */
 function secBorders(v){ const b=v.borders||null; const on=!!b;
   return `<div class="sec collapsed"><div class="sech">Bordes · cuadrícula</div>
@@ -2865,6 +2877,8 @@ function renderHierLeafOnly(v,rows,cfg,st,el,isNum,fmtOf,leafLabel,valueCols){
 async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id); if(!rows.length){el.innerHTML=`<div class="hint">sin filas</div>`;return;}
   const allCols=Object.keys(rows[0]); const hasRK=allCols.includes("_rowkind"); const cols=allCols.filter(c=>c!=="_rowkind"); COLORDER[v.id]=cols; const isNum=c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number");
   const cfg=v.cols||{}; const st=TBL_STATE[v.id]=TBL_STATE[v.id]||{};
+  const visCols=cols.filter((c,i)=>i===0||!(cfg[c]&&cfg[c].hidden));   // #109 · ocultar columnas (nunca la 1ª etiqueta)
+  const colSty=c=>{ const cc=cfg[c]||{}; let s=""; if(cc.align)s+="text-align:"+cc.align+";"; if(cc.fontSize)s+="font-size:"+(+cc.fontSize)+"px;"; if(cc.font)s+="font-family:"+cc.font+";"; return s; };   // #108/#109 · tipografía y alineación por columna
   // fila de total/subtotal: por marcador _rowkind de la SQL, o por nombre de la 1ª columna como fallback
   const rowKind=r=>{ if(hasRK){ const k=String(r._rowkind||"").toLowerCase(); return k==="total"?"tot":(k==="subtotal"||k==="sub")?"sub":""; } if(!v.totByName)return ""; const l=String(r[cols[0]]==null?"":r[cols[0]]).toLowerCase().trim(); return /^subtotal/.test(l)?"sub":/^total/.test(l)?"tot":""; };
   let data=rows.slice();
@@ -2881,19 +2895,19 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   const PI=paintIndex(v);   // C4 · pintado manual
   const BV=borderVars(v);   // C5 · cuadrícula
   const LX=borderLines(v);   // C5b · líneas de énfasis
-  const head=`<tr>${cols.map((c,ci)=>{ const sortable=v.sortable!==false; const php=paintHeadCell(PI,c,ci); return `<th class="${isNum(c)?'num':''}" style="${sortable?'cursor:pointer;':''}${php}${cellLineCss(LX,null,c)}" ${sortable?`onclick="tblSort('${v.id}','${c}')"`:""}>${esc(c)}${st.sortCol===c?(st.sortDir==="asc"?" ▲":" ▼"):""}</th>`; }).join("")}</tr>`;
+  const head=`<tr>${visCols.map((c,ci)=>{ const sortable=v.sortable!==false; const php=paintHeadCell(PI,c,ci); return `<th class="${isNum(c)?'num':''}" style="${sortable?'cursor:pointer;':''}${colSty(c)}${php}${cellLineCss(LX,null,c)}" ${sortable?`onclick="tblSort('${v.id}','${c}')"`:""}>${esc(c)}${st.sortCol===c?(st.sortDir==="asc"?" ▲":" ▼"):""}</th>`; }).join("")}</tr>`;
   const body=view.map((r,di)=>{ const rk=rowKind(r); const isT=!!rk; const rowLabel=String(r[cols[0]]==null?"":r[cols[0]]); const mark=_TR&&(rowLabel in _TR)?_TR[rowLabel]:null; const tis=mark?totInlineStyle(mark):"";
     const cls=[(topSet&&topSet.has(r))?"tbl-top":"", rk==="tot"?"tbl-tot":rk==="sub"?"tbl-sub":""].filter(Boolean).join(" ");
     const cfA=(cfEmits(v,"row")&&!isT&&!mark)?` data-k="${escA(rowLabel)}" onclick="cfCellClick('${v.id}','row',this.dataset.k,event)" style="cursor:pointer"`:"";
-    return `<tr${cls?` class="${cls}"`:""}${cfA}>${cols.map((c,ci)=>{ const cc=cfg[c]||{}; const val=r[c]; const num=isNum(c)&&typeof val==="number"; let style="",inner;
+    return `<tr${cls?` class="${cls}"`:""}${cfA}>${visCols.map((c,ci)=>{ const cc=cfg[c]||{}; const val=r[c]; const num=isNum(c)&&typeof val==="number"; let style="",inner;
       const aHeat=cc.heat&&stats[c]&&(mark?(cc.totalCond&&!mark.bg):!isT); const aBar=cc.bar&&stats[c]&&(mark?cc.totalCond:!isT);
       if(cc.spark||num){ const R=resolveCell(val,num?fmtOf(c):null,cc,stats[c],{spark:true,heat:aHeat,bar:aBar,totStyle:tis}); style=R.style; inner=R.inner; }
       else { inner=esc(val); style=tis; }
-      style+=paintAt(PI,rowLabel,c,di+1,ci)+(ci===0?pRowHead(PI,rowLabel):"")+cellLineCss(LX,rowLabel,c);
+      style+=paintAt(PI,rowLabel,c,di+1,ci)+(ci===0?pRowHead(PI,rowLabel):"")+cellLineCss(LX,rowLabel,c)+colSty(c);
       return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("")}</tr>`; }).join("");
-  let totals=""; if(v.totals&&!hasRK){ totals=`<tr class="tbl-tot">${cols.map((c,i)=>{ if(i===0)return `<td>Total</td>`; const cc=cfg[c]||{}; const s=_aggCol(data,c,isNum,cc); return `<td class="num">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
+  let totals=""; if(v.totals&&!hasRK){ totals=`<tr class="tbl-tot">${visCols.map((c,i)=>{ if(i===0)return `<td>Total</td>`; const cc=cfg[c]||{}; const s=_aggCol(data,c,isNum,cc); return `<td class="num" style="${colSty(c)}">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
   let pager=""; if(ps>0&&total>ps){ const pages=Math.ceil(total/ps); pager=`<div class="tbl-pager">${page>0?`<button class="sm" onclick="tblPage('${v.id}',${page-1})">‹</button>`:""}<span>${page+1} / ${pages} · ${total} filas</span>${page<pages-1?`<button class="sm" onclick="tblPage('${v.id}',${page+1})">›</button>`:""}</div>`; }
-  el.innerHTML=tableFxCSS(v.id,buildFx(v))+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${(v.totals&&v.totalsFreeze!==false)?' totfreeze':''}"${BV.sty}><table class="dt${BV.cls}"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>${pager}`; }
+  el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${(v.totals&&v.totalsFreeze!==false)?' totfreeze':''}"${BV.sty}><table class="dt${BV.cls}${v.freezeCol?' frz1':''}"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>${pager}`; }
 window.tblDetect=async id=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; try{ const rows=await q(applyWhere(v.sql)); if(!rows.length){alert("La query no devuelve filas.");return;} const cols=Object.keys(rows[0]); const num=cols.filter(c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number")); const sk=Object.assign({},v.cols||{}); num.forEach(c=>{ if(!sk[c])sk[c]={fmt:v.fmt||"num"}; }); $("e_cols").value=JSON.stringify(sk,null,2); }catch(e){ alert("No pude detectar columnas: "+e.message); } };
 /* Orden interactivo de matriz (cliente, por sesión): filas por columna, columnas por fila, reset.
    Tri-estado: desc → asc → sin orden (vuelve al orden del SQL / colOrd). */
@@ -2961,10 +2975,10 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
     if(cfEmits(v,"row")&&!isTotRow(rw))return `<td class="${tc.trim()}" style="cursor:pointer;${prh}" title="Filtrar por esta fila" onclick="cfCellClick('${v.id}','row','${cp(rw)}',event)">${esc(rw)}<span class="mx-sort" title="ordenar columnas por esta fila" onclick="event.stopPropagation();mxSortCols('${v.id}','${cp(rw)}')">⇅</span>${arrC(rw)}</td>`;
     return `<td class="${tc.trim()}" style="cursor:pointer;${rsty}${prh}" title="Ordenar columnas por esta fila" onclick="mxSortCols('${v.id}','${cp(rw)}')">${esc(rw)}${arrC(rw)}</td>`; };
   const tdTot=clickable?`<td style="cursor:pointer" title="Ordenar columnas por el total" onclick="mxSortCols('${v.id}','__total__')">Total${arrC("__total__")}</td>`:`<td>Total</td>`;
-  let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${v.totalsFreeze!==false?' totfreeze':''}"${BV.sty}><table class="dt mx${BV.cls}${_cfgTot?' mx-cfgtot':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(showTot?thTot:"")+`</tr></thead><tbody>`;
+  let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${v.totalsFreeze!==false?' totfreeze':''}"${BV.sty}><table class="dt mx${BV.cls}${_cfgTot?' mx-cfgtot':''}${v.freezeCol?' frz1':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(showTot?thTot:"")+`</tr></thead><tbody>`;
   rowvals.forEach((rw,ri)=>{const _rt=rowType(rw);h+=`<tr${_rt==="tot"?' class="tot"':_rt==="sub"?' class="mx-sub"':''}>${tdRow(rw,ri)}`+colvals.map((c,ci)=>cellHTML(rw,c,ri,ci)).join("")+(showTot?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
   if(showTot)h+=`<tr class="tot">${tdTot}`+colvals.map(c=>`<td class="num">${colTotD[c]==null?"":fmtCell(colTotD[c],ctFmt(c))}</td>`).join("")+`<td class="num totcol">${fmtCell(grand,v.fmt)}</td></tr>`;
-  h+=`</tbody></table></div>`; el.innerHTML=tableFxCSS(v.id,buildFx(v))+h; }
+  h+=`</tbody></table></div>`; el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+h; }
 
 // Fase 2 · barra de progreso x/N
 function progStart(n){ const b=$("bd-progbar"),t=$("bd-prog"); if(b){b.style.opacity="1";b.style.width="0%";} if(t){t.style.opacity="1";t.textContent="⟳ Cargando 0/"+n;} }
@@ -3267,12 +3281,19 @@ function fmtCalheat(v){ const nf=id=>`<select id="${id}">${["int","num","money",
   return `<div class="row"><div><label>Formato nº</label><div id="e_fmtbox">${fmtComposerHTML(v.fmt)}</div></div><div><label>Gradiente</label><select id="e_cs"><option value="" ${!v.colorScale?"selected":""}>teal</option>${Object.keys(SCALES).map(k=>`<option value="${k}" ${v.colorScale===k?"selected":""}>${k}</option>`).join("")}</select></div></div>
     <div class="row" style="margin-top:6px"><div><label>Fecha (col)</label><input id="e_datecol" type="text" value="${esc(v.dateCol||"d")}"></div><div><label>Valor (col)</label><input id="e_y2" type="text" value="${esc(v.y2||"v")}"></div></div>
     <div class="hint">Forma SQL: <code>d</code> (fecha YYYY-MM-DD), <code>v</code> (valor por día). Rejilla anual.</div>`; }
+/* #108 · familias tipográficas (se guardan como stack CSS; el valor "" = por defecto) */
+const TBL_FONTS=[["","Fuente por defecto"],["Inter, system-ui, sans-serif","Inter / sistema"],["Arial, Helvetica, sans-serif","Arial"],["'Helvetica Neue', Helvetica, Arial, sans-serif","Helvetica"],["Verdana, Geneva, sans-serif","Verdana"],["Georgia, 'Times New Roman', serif","Georgia (serif)"],["'Times New Roman', Times, serif","Times New Roman"],["'Courier New', ui-monospace, monospace","Courier (mono)"],["ui-monospace, Menlo, monospace","Mono sistema"]];
+function fontOptsHTML(cur){ return TBL_FONTS.map(([val,lab])=>`<option value="${escA(val)}" ${String(cur||"")===val?"selected":""}>${esc(lab)}</option>`).join(""); }
 function colRowHTML(name,cc){ cc=cc||{}; return `<div class="colrow" style="display:flex;gap:5px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
     <input class="cr-name" type="text" value="${escA(name||"")}" placeholder="columna" style="flex:1 1 90px;min-width:90px;width:auto">
     ${fmtComposerHTML(cc.fmt)}
     <select class="cr-heat" style="width:78px"><option value="">heat…</option>${Object.keys(SCALES).map(k=>`<option value="${k}" ${cc.heat===k?"selected":""}>${k}</option>`).join("")}</select>
     <label class="fxrow2" style="white-space:nowrap;margin:0"><input type="checkbox" class="cr-bar" ${cc.bar?"checked":""}>bar</label>
     <label class="fxrow2" style="white-space:nowrap;margin:0"><input type="checkbox" class="cr-arrow" ${cc.arrow?"checked":""}>▲▼</label>
+    <select class="cr-align" title="Alineación de la columna" style="width:72px"><option value="" ${!cc.align?"selected":""}>alin.auto</option><option value="left" ${cc.align==="left"?"selected":""}>izq</option><option value="center" ${cc.align==="center"?"selected":""}>centro</option><option value="right" ${cc.align==="right"?"selected":""}>der</option></select>
+    <input class="cr-fsize" type="number" min="7" max="40" step="1" title="Tamaño de letra de la columna (px)" placeholder="px" value="${cc.fontSize||""}" style="width:52px">
+    <select class="cr-font" title="Tipo de letra de la columna" style="width:96px">${fontOptsHTML(cc.font)}</select>
+    <label class="fxrow2" style="white-space:nowrap;margin:0" title="Ocultar esta columna"><input type="checkbox" class="cr-hidden" ${cc.hidden?"checked":""}>oculta</label>
     <button class="sm" title="Quitar columna" onclick="this.closest('.colrow').remove()">✕</button></div>`; }
 // Fila de la mini-rejilla de "Regla del total" (dentro del desplegable Totales). data-field fija el nombre.
 function aggRowHTML(name,cc){ cc=cc||{}; const w=cc.agg==="wavg"; return `<div class="aggrow" data-field="${escA(name)}" style="display:flex;gap:6px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
@@ -3365,7 +3386,9 @@ function fmtTable(v,id){ return `
         <label class="fxrow2"><input type="checkbox" id="e_sticky" ${v.sticky?"checked":""}> Cabecera fija (al hacer scroll)</label>
         <label class="fxrow2"><input type="checkbox" id="e_totals" ${v.totals?"checked":""}> Fila de totales (suma numéricas)</label>
         <label class="fxrow2"><input type="checkbox" id="e_totfreeze" ${v.totalsFreeze!==false?"checked":""}> Totales fijos al hacer scroll</label>
-        <label class="fxrow2"><input type="checkbox" id="e_sortable" ${v.sortable!==false?"checked":""}> Ordenar al hacer clic en la cabecera</label></div>
+        <label class="fxrow2"><input type="checkbox" id="e_sortable" ${v.sortable!==false?"checked":""}> Ordenar al hacer clic en la cabecera</label>
+        <label class="fxrow2"><input type="checkbox" id="e_freezecol" ${v.freezeCol?"checked":""}> Fijar la 1ª columna (scroll lateral)</label></div>
+      <div class="row" style="margin-top:6px"><div><label>Fuente del visual (toda la tabla)</label><select id="e_fontfamily">${fontOptsHTML(v.fontFamily)}</select></div></div>
       <div class="optbox" style="margin-top:6px"><label class="fxrow2"><input type="checkbox" id="e_autoh" ${v.autoHeight?"checked":""} onchange="var m=document.getElementById('e_autoh_mm');if(m)m.style.display=this.checked?'':'none'"> Auto-altura (ajusta el alto al nº de filas; recoloca lo que queda por debajo)</label>
         <div class="row" id="e_autoh_mm" style="${v.autoHeight?'':'display:none'}"><div><label>Alto mín (px)</label><input id="e_minh" type="text" value="${v.minH||120}"></div><div><label>Alto máx (px, vacío = sin tope)</label><input id="e_maxh" type="text" value="${v.maxH||''}"></div></div></div>
       <div class="row" style="margin-top:6px"><div><label>Filas por página (0 = todas)</label><input id="e_pagesize" type="text" value="${v.pageSize||0}"></div></div>
@@ -3402,7 +3425,8 @@ function fmtMatrix(v){ const grp=groupCtrl(v); const hbCells=grp?"":`<div><label
       <div class="hint" style="margin-top:6px">Celdas = la medida. Forma SQL: <code>row</code>, <code>col</code>, <code>v</code> (+ <code>colOrd</code>, y opcional <code>fmt</code>/<code>arrow</code> por fila).</div>
     </div>
     <div class="sec collapsed"><div class="sech">Estilo de tabla</div>
-      <div class="optbox"><label class="fxrow2"><input type="checkbox" id="e_zebra" ${v.zebra?"checked":""}> Filas alternas (zebra)</label><label class="fxrow2"><input type="checkbox" id="e_sticky" ${v.sticky?"checked":""}> Cabecera fija (al hacer scroll)</label><label class="fxrow2"><input type="checkbox" id="e_totfreeze" ${v.totalsFreeze!==false?"checked":""}> Totales fijos al hacer scroll</label></div>
+      <div class="optbox"><label class="fxrow2"><input type="checkbox" id="e_zebra" ${v.zebra?"checked":""}> Filas alternas (zebra)</label><label class="fxrow2"><input type="checkbox" id="e_sticky" ${v.sticky?"checked":""}> Cabecera fija (al hacer scroll)</label><label class="fxrow2"><input type="checkbox" id="e_totfreeze" ${v.totalsFreeze!==false?"checked":""}> Totales fijos al hacer scroll</label><label class="fxrow2"><input type="checkbox" id="e_freezecol" ${v.freezeCol?"checked":""}> Fijar la 1ª columna (scroll lateral)</label></div>
+      <div class="row" style="margin-top:6px"><div><label>Fuente del visual (toda la matriz)</label><select id="e_fontfamily">${fontOptsHTML(v.fontFamily)}</select></div></div>
       <div class="optbox" style="margin-top:6px"><label class="fxrow2"><input type="checkbox" id="e_autoh" ${v.autoHeight?"checked":""} onchange="var m=document.getElementById('e_autoh_mm');if(m)m.style.display=this.checked?'':'none'"> Auto-altura (ajusta el alto al n&ordm; de filas; recoloca lo que queda por debajo)</label>
         <div class="row" id="e_autoh_mm" style="${v.autoHeight?'':'display:none'}"><div><label>Alto m&iacute;n (px)</label><input id="e_minh" type="text" value="${v.minH||120}"></div><div><label>Alto m&aacute;x (px, vac&iacute;o = sin tope)</label><input id="e_maxh" type="text" value="${v.maxH||''}"></div></div></div>
     </div>
@@ -3444,6 +3468,7 @@ function readGraphic(v){ if($("e_color"))v.color=$("e_color").value; const _fb=$
 function readTable(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=readFmtComposer(_fb,true); else if($("e_fmt"))v.fmt=$("e_fmt").value; if($("e_sql")&&!LIVE)commitSQLText(v,$("e_sql").value);
   if($("e_zebra"))v.zebra=$("e_zebra").checked; if($("e_sticky"))v.sticky=$("e_sticky").checked; if($("e_totals"))v.totals=$("e_totals").checked; if($("e_totfreeze"))v.totalsFreeze=$("e_totfreeze").checked; if($("e_sortable"))v.sortable=$("e_sortable").checked; if($("e_autoh")){v.autoHeight=$("e_autoh").checked;var _mn=parseInt(($("e_minh")||{}).value),_mx=parseInt(($("e_maxh")||{}).value);v.minH=isNaN(_mn)?undefined:_mn;v.maxH=isNaN(_mx)?undefined:_mx;}
   if($("e_pagesize"))v.pageSize=Math.max(0,parseInt($("e_pagesize").value)||0);
+  if($("e_freezecol"))v.freezeCol=$("e_freezecol").checked||undefined; if($("e_fontfamily"))v.fontFamily=$("e_fontfamily").value||undefined;
   const crows=document.querySelectorAll("#colgrid .colrow");
   if(crows.length){ const prev=v.cols||{}; const cols={};
     crows.forEach(r=>{ const name=(r.querySelector(".cr-name")?.value||"").trim(); if(!name)return; const o={};
@@ -3451,6 +3476,10 @@ function readTable(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=r
       const h=r.querySelector(".cr-heat")?.value; if(h)o.heat=h;
       if(r.querySelector(".cr-bar")?.checked)o.bar=(typeof prev[name]?.bar==="string")?prev[name].bar:true;
       if(r.querySelector(".cr-arrow")?.checked)o.arrow=true;
+      const al=r.querySelector(".cr-align")?.value; if(al)o.align=al;
+      const fs=parseInt(r.querySelector(".cr-fsize")?.value); if(fs>0)o.fontSize=fs;
+      const ff=r.querySelector(".cr-font")?.value; if(ff)o.font=ff;
+      if(r.querySelector(".cr-hidden")?.checked)o.hidden=true;
       // conserva la regla de total y otros ajustes que no edita el grid de columnas
       const p=prev[name]||{}; ["agg","num","den","totalCond","spark","noTotal"].forEach(k=>{ if(p[k]!=null)o[k]=p[k]; });
       if(Object.keys(o).length)cols[name]=o; });
@@ -3480,6 +3509,7 @@ function readMatrix(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=
   if($("e_mpct"))v.pct=$("e_mpct").value; if($("e_heat"))v.heat=$("e_heat").value||undefined; if($("e_mbar"))v.bar=$("e_mbar").value==="1"; if($("e_sortrows"))v.sortRows=$("e_sortrows").value;
   if($("e_zebra"))v.zebra=$("e_zebra").checked; if($("e_sticky"))v.sticky=$("e_sticky").checked; if($("e_totfreeze"))v.totalsFreeze=$("e_totfreeze").checked; if($("e_autoh")){v.autoHeight=$("e_autoh").checked;var _mn=parseInt(($("e_minh")||{}).value),_mx=parseInt(($("e_maxh")||{}).value);v.minH=isNaN(_mn)?undefined:_mn;v.maxH=isNaN(_mx)?undefined:_mx;}
   if($("e_autototal"))v.autoTotal=$("e_autototal").checked;
+  if($("e_freezecol"))v.freezeCol=$("e_freezecol").checked||undefined; if($("e_fontfamily"))v.fontFamily=$("e_fontfamily").value||undefined;
   if($("e_fmtaxis")){ const ax=$("e_fmtaxis").value; v.fmtAxis=(ax==="off")?undefined:ax;
     if(v.fmtAxis){ const af={}; document.querySelectorAll("#axgrid .axrow").forEach(r=>{ const name=r.getAttribute("data-ax"); if(name==null)return; const o={}; const sp=readFmtComposer(r); if(sp)o.fmt=sp; const h=r.querySelector(".ax-heat")?.value; if(h)o.heat=h; if(r.querySelector(".ax-bar")?.checked)o.bar=true; if(r.querySelector(".ax-arrow")?.checked)o.arrow=true; const ag=r.querySelector(".ax-agg")?.value; if(ag)o.agg=ag; if(ag==="wavg"){ const nn=r.querySelector(".ax-num")?.value.trim(); const dd=r.querySelector(".ax-den")?.value.trim(); if(nn)o.num=nn; if(dd)o.den=dd; } if(Object.keys(o).length)af[name]=o; }); if(Object.keys(af).length)v.axisFmt=af; else delete v.axisFmt; }
   const ts={}; if(v.totStyle&&v.totStyle.total)ts.total=v.totStyle.total; if($("ts_sub_on")?.checked)ts.sub={bg:$("ts_sub_bg").value,fg:$("ts_sub_fg").value,bold:$("ts_sub_bold").checked,border:$("ts_sub_bd").checked}; if(Object.keys(ts).length)v.totStyle=ts; else if($("ts_sub_on"))delete v.totStyle;
@@ -3735,10 +3765,11 @@ async function readEditor(v){ if($("e_w"))v.w=Math.max(120,+$("e_w").value||v.w)
     if($("e_bx_borderOn").checked){ box.border=Math.max(1,+$("e_bx_borderw").value||1); box.borderColor=$("e_bx_bordercolor").value; } else box.border=0;
     const shv=$("e_bx_shadow").value; box.shadow = shv==="custom" ? ((vBox(v)&&vBox(v).shadow)||"none") : (BOX_SHADOWS[shv]!=null?BOX_SHADOWS[shv]:"none");
     box.opacity=(+$("e_bx_opacity").value||100)/100;
+    if($("e_bx_imgOn")&&$("e_bx_imgOn").checked&&$("e_bx_img")&&$("e_bx_img").value.trim()){ box.bgImage=$("e_bx_img").value.trim(); box.bgFit=($("e_bx_imgfit")&&$("e_bx_imgfit").value==="contain")?"contain":"cover"; }
     v.box=box;
     if($("e_bx_talign")){ v.titleAlign=($("e_bx_talign").value==="left")?undefined:$("e_bx_talign").value;
       v.titleColor=$("e_bx_tcolorOn").checked?$("e_bx_tcolor").value:undefined;
-      const tsz=+$("e_bx_tsize").value; v.titleSize=tsz>0?tsz:undefined; } }
+      const tsz=+$("e_bx_tsize").value; v.titleSize=tsz>0?tsz:undefined; v.hideTitle=($("e_bx_thide")&&$("e_bx_thide").checked)||undefined; } }
   if($("e_wysiwyg"))v.html=$("e_wysiwyg").innerHTML; else if($("e_html"))v.html=$("e_html").value;
   if($("e_bgmode"))v.bg=$("e_bgmode").value==="color"?$("e_bg").value:undefined; else if($("e_bg"))v.bg=$("e_bg").value||undefined;
   if($("e_wysiwyg"))$("e_wysiwyg").style.background=v.bg||"#fff";
