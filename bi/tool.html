@@ -3223,22 +3223,20 @@ function totStyleRow(label,key,s,on){ const D=key==="tot"?{bg:"#e9eff5",fg:"#1e3
     <label class="fxrow2" style="margin:0"><input type="checkbox" id="ts_${key}_bold" ${bold?"checked":""}>Negrita</label>
     <label class="fxrow2" style="margin:0"><input type="checkbox" id="ts_${key}_bd" ${bd?"checked":""}>Borde</label>
   </div>`; }
-function fmtTable(v,id){ return `<div class="row">${fmtNumField(v)}<div><label>Filas por página (0 = todas)</label><input id="e_pagesize" type="text" value="${v.pageSize||0}"></div></div>
-    <div class="optbox"><label class="fxrow2"><input type="checkbox" id="e_zebra" ${v.zebra?"checked":""}> Filas alternas (zebra)</label>
-      <label class="fxrow2"><input type="checkbox" id="e_sticky" ${v.sticky?"checked":""}> Cabecera fija (al hacer scroll)</label>
-      <label class="fxrow2"><input type="checkbox" id="e_totals" ${v.totals?"checked":""}> Fila de totales (suma numéricas)</label>
-      <label class="fxrow2"><input type="checkbox" id="e_totfreeze" ${v.totalsFreeze!==false?"checked":""}> Totales fijos al hacer scroll</label>
-      <label class="fxrow2"><input type="checkbox" id="e_sortable" ${v.sortable!==false?"checked":""}> Ordenar al hacer clic en la cabecera</label></div>
-    <div class="optbox" style="margin-top:6px"><label class="fxrow2"><input type="checkbox" id="e_autoh" ${v.autoHeight?"checked":""} onchange="var m=document.getElementById('e_autoh_mm');if(m)m.style.display=this.checked?'':'none'"> Auto-altura (ajusta el alto al nº de filas; recoloca lo que queda por debajo)</label>
-      <div class="row" id="e_autoh_mm" style="${v.autoHeight?'':'display:none'}"><div><label>Alto mín (px)</label><input id="e_minh" type="text" value="${v.minH||120}"></div><div><label>Alto máx (px, vacío = sin tope)</label><input id="e_maxh" type="text" value="${v.maxH||''}"></div></div></div>
-    <div style="margin-top:8px"><label>Formato por columna <button class="sm" style="float:right;padding:2px 9px" onclick="tblDetectGrid('${id}')">detectar columnas</button></label>
-      <div id="colgrid">${(()=>{const ord=COLORDER[v.id]||[];const keys=[...ord,...Object.keys(v.cols||{}).filter(k=>!ord.includes(k))];return keys.map(k=>colRowHTML(k,(v.cols||{})[k])).join("");})()}</div>
-      <button class="sm" onclick="colAddRow()">＋ columna</button>
-      <div class="hint">Por columna: formato del número · <code>heat</code> · <code>bar</code> · <code>▲▼</code>. El nombre debe coincidir con la columna de la SQL (usa «detectar columnas»).</div>
-      <details style="margin-top:6px"><summary class="hint" style="cursor:pointer">JSON avanzado (spark, barra con color hex, pegar/exportar)</summary>
-        <textarea id="e_cols" class="fxjson" style="min-height:100px;width:100%;margin-top:5px">${esc(v.cols?JSON.stringify(v.cols,null,2):"{}")}</textarea>
-        <button class="sm" onclick="colsFromJSON()">aplicar JSON al grid</button></details></div>
-    <details class="optbox" style="margin-top:10px" open><summary style="cursor:pointer;font-weight:600;font-size:13px">Totales</summary>
+/* C2 · editor de tabla reorganizado en las mismas secciones plegables que la matriz.
+   Mismos controles e id que antes (readTable no cambia); solo cambia la disposición. */
+function fmtTable(v,id){ return `
+    <div class="sec collapsed"><div class="sech">Valores y formato</div>
+      ${fmtNumField(v)}
+      <div style="margin-top:8px"><label>Formato por columna <button class="sm" style="float:right;padding:2px 9px" onclick="tblDetectGrid('${id}')">detectar columnas</button></label>
+        <div id="colgrid">${(()=>{const ord=COLORDER[v.id]||[];const keys=[...ord,...Object.keys(v.cols||{}).filter(k=>!ord.includes(k))];return keys.map(k=>colRowHTML(k,(v.cols||{})[k])).join("");})()}</div>
+        <button class="sm" onclick="colAddRow()">＋ columna</button>
+        <div class="hint">Por columna: formato del número · <code>heat</code> · <code>bar</code> · <code>▲▼</code>. El nombre debe coincidir con la columna de la SQL (usa «detectar columnas»).</div>
+        <details style="margin-top:6px"><summary class="hint" style="cursor:pointer">JSON avanzado (spark, barra con color hex, pegar/exportar)</summary>
+          <textarea id="e_cols" class="fxjson" style="min-height:100px;width:100%;margin-top:5px">${esc(v.cols?JSON.stringify(v.cols,null,2):"{}")}</textarea>
+          <button class="sm" onclick="colsFromJSON()">aplicar JSON al grid</button></details></div>
+    </div>
+    <div class="sec collapsed"><div class="sech">Totales</div>
       <div style="margin-top:8px"><label style="font-size:12px">Regla del total por campo</label>
         <div class="hint" style="margin:2px 0 5px">Suma (aditivos) · Media · <b>Ponderada</b> (ratios: num/den, ej. %Ocup → Bednights/Capacidad) · Máx/Mín/Mediana · Ninguno. <code>heat⅀</code> = heat/barra también en el total.</div>
         <div id="agggrid">${(()=>{const ord=COLORDER[v.id]||[];const keys=[...ord,...Object.keys(v.cols||{}).filter(k=>!ord.includes(k))];return keys.length?keys.map(k=>aggRowHTML(k,(v.cols||{})[k])).join(""):`<div class="hint">Pulsa «detectar columnas» arriba para listar los campos.</div>`;})()}</div>
@@ -3248,11 +3246,25 @@ function fmtTable(v,id){ return `<div class="row">${fmtNumField(v)}<div><label>F
           ${totStyleRow("Total general","tot",(v.totStyle&&v.totStyle.total)||{},!!(v.totStyle&&v.totStyle.total))}
           ${totStyleRow("Subtotal","sub",(v.totStyle&&v.totStyle.sub)||{},!!(v.totStyle&&v.totStyle.sub))}
         </div></div>
-    </details>
-    <div style="margin-top:6px"><label>Resaltar top-N (JSON, opcional)</label><input id="e_topn" type="text" class="fxjson" value="${escA(v.topN?JSON.stringify(v.topN):"")}" placeholder='{"col":"production","n":3}'></div>
-    <div style="margin-top:8px"><label>Niveles de fila · jerarquía (una columna por línea, de arriba a abajo)</label>
-      <textarea id="e_rowlevels" class="fxjson" style="min-height:48px;width:100%" placeholder="Market Group&#10;Market">${esc((v.rowLevels||[]).join("\n"))}</textarea>
-      <div class="hint">Agrupa la tabla por estas columnas en orden, plegable con ▸/▾ (subtotales en columnas aditivas). La última es la hoja; las columnas de nivel dejan de mostrarse como columnas de valor. Vacío = tabla plana.</div></div>`; }
+    </div>
+    <div class="sec collapsed"><div class="sech">Estilo de tabla</div>
+      <div class="optbox"><label class="fxrow2"><input type="checkbox" id="e_zebra" ${v.zebra?"checked":""}> Filas alternas (zebra)</label>
+        <label class="fxrow2"><input type="checkbox" id="e_sticky" ${v.sticky?"checked":""}> Cabecera fija (al hacer scroll)</label>
+        <label class="fxrow2"><input type="checkbox" id="e_totals" ${v.totals?"checked":""}> Fila de totales (suma numéricas)</label>
+        <label class="fxrow2"><input type="checkbox" id="e_totfreeze" ${v.totalsFreeze!==false?"checked":""}> Totales fijos al hacer scroll</label>
+        <label class="fxrow2"><input type="checkbox" id="e_sortable" ${v.sortable!==false?"checked":""}> Ordenar al hacer clic en la cabecera</label></div>
+      <div class="optbox" style="margin-top:6px"><label class="fxrow2"><input type="checkbox" id="e_autoh" ${v.autoHeight?"checked":""} onchange="var m=document.getElementById('e_autoh_mm');if(m)m.style.display=this.checked?'':'none'"> Auto-altura (ajusta el alto al nº de filas; recoloca lo que queda por debajo)</label>
+        <div class="row" id="e_autoh_mm" style="${v.autoHeight?'':'display:none'}"><div><label>Alto mín (px)</label><input id="e_minh" type="text" value="${v.minH||120}"></div><div><label>Alto máx (px, vacío = sin tope)</label><input id="e_maxh" type="text" value="${v.maxH||''}"></div></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Filas por página (0 = todas)</label><input id="e_pagesize" type="text" value="${v.pageSize||0}"></div></div>
+    </div>
+    <div class="sec collapsed"><div class="sech">Estructura</div>
+      <div style="margin-top:6px"><label>Resaltar top-N (JSON, opcional)</label><input id="e_topn" type="text" class="fxjson" value="${escA(v.topN?JSON.stringify(v.topN):"")}" placeholder='{"col":"production","n":3}'></div>
+      <div style="margin-top:8px"><label>Niveles de fila · jerarquía (una columna por línea, de arriba a abajo)</label>
+        <textarea id="e_rowlevels" class="fxjson" style="min-height:48px;width:100%" placeholder="Market Group&#10;Market">${esc((v.rowLevels||[]).join("\n"))}</textarea>
+        <div class="hint">Agrupa la tabla por estas columnas en orden, plegable con ▸/▾ (subtotales en columnas aditivas). La última es la hoja; las columnas de nivel dejan de mostrarse como columnas de valor. Vacío = tabla plana.</div></div>
+    </div>`; }
+/* Entrada única del editor de formato de rejilla; C3+ fusionan aquí las secciones compartidas. */
+function fmtGrid(v,id){ return v.type==="matrix" ? fmtMatrix(v) : fmtTable(v,id); }
 function groupCtrl(v){ return CP().visuals.find(x=>x.type==="metricgroup"&&(x.id===v.group||(x.targets||[]).includes(v.id)))||null; }
 function mfRowHTML(c,hb){ c=c||{}; const heatBar=hb?`<select class="mf-heat" style="width:74px;height:28px;flex:0 0 auto"><option value="">heat…</option>${Object.keys(SCALES).map(k=>`<option value="${k}" ${c.heat===k?"selected":""}>${k}</option>`).join("")}</select><label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-bar" ${c.bar?"checked":""}>bar</label><label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-arrow" ${c.arrow?"checked":""}>▲▼</label>`:"";
   return `<div class="mfmt-row" data-cid="${escA(c.id||"")}" style="display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--border);flex-wrap:nowrap"><span style="flex:1 1 auto;min-width:120px;font-size:12.5px;font-weight:600;color:var(--teal-d)">${esc(c.label||c.id||"")}</span>${fmtComposerHTML(c.fmt)}${heatBar}</div>`; }
@@ -3453,8 +3465,8 @@ const VIS={
   donut: {engine:"echarts",menu:true,needsRows:true,effects:true,content:"sql",title:"full",shape:"<code>k</code>,<code>v</code>.",render:renderPie,formato:fmtPie,read:readGraphic,defaults:t=>({type:t,sql:SQL.prodCanal,fmt:"money",palette:"multi"})},
   pie:   {engine:"echarts",menu:true,needsRows:true,effects:true,content:"sql",title:"full",shape:"<code>k</code>,<code>v</code>.",render:renderPie,formato:fmtPie,read:readGraphic,defaults:t=>({type:t,sql:SQL.prodCanal,fmt:"money",palette:"multi"})},
   map:   {engine:"echarts",menu:true,needsRows:true,effects:true,content:"sql",title:"full",shape:"<code>k</code>=país, <code>v</code>=valor.",render:renderMap,formato:fmtMap,read:readGraphic,defaults:()=>({type:"map",w:720,h:420,title:"Producción por país",sql:SQL.mapPais,fmt:"money",colorScale:"teal",legend:true,vmType:"continuous",roam:true})},
-  table: {engine:"html",menu:true,needsRows:false,effects:true,content:"sql",title:"full",shape:"libres.",render:renderTable,formato:fmtTable,read:readTable,defaults:()=>({type:"table",sql:SQL.tabla,fmt:"money",zebra:true,sortable:true,totals:true,cols:{Produccion:{fmt:"money",bar:true},Reservas:{fmt:"int",heat:"teal"}}})},
-  matrix:{engine:"html",menu:true,needsRows:false,effects:true,content:"sql",title:"full",shape:"<code>row</code>,<code>col</code>,<code>v</code>.",render:renderMatrix,formato:fmtMatrix,read:readMatrix,defaults:()=>({type:"matrix",sql:SQL.matrix,fmt:"money",heat:"teal",sortRows:"desc"})},
+  table: {engine:"html",menu:true,needsRows:false,effects:true,content:"sql",title:"full",shape:"libres.",render:renderTable,formato:fmtGrid,read:readTable,defaults:()=>({type:"table",sql:SQL.tabla,fmt:"money",zebra:true,sortable:true,totals:true,cols:{Produccion:{fmt:"money",bar:true},Reservas:{fmt:"int",heat:"teal"}}})},
+  matrix:{engine:"html",menu:true,needsRows:false,effects:true,content:"sql",title:"full",shape:"<code>row</code>,<code>col</code>,<code>v</code>.",render:renderMatrix,formato:fmtGrid,read:readMatrix,defaults:()=>({type:"matrix",sql:SQL.matrix,fmt:"money",heat:"teal",sortRows:"desc"})},
   sankey:{engine:"echarts",menu:true,needsRows:true,effects:true,content:"sql",title:"full",shape:"<code>source</code>,<code>target</code>,<code>v</code>.",render:renderSankey,formato:fmtSankey,read:readGraphic,defaults:()=>({type:"sankey",w:720,h:420,title:"Flujo (Sankey)",sql:SQL_SANKEY,fmt:"money"})},
   waterfall:{engine:"echarts",menu:true,needsRows:true,effects:true,content:"sql",title:"full",shape:"<code>k</code>,<code>v</code> (Δ).",render:renderWaterfall,formato:fmtWaterfall,read:readGraphic,defaults:()=>({type:"waterfall",w:720,h:360,title:"Cascada (Waterfall)",sql:SQL_WATERFALL,fmt:"money",dataLabels:"none",waterTotal:true})},
   treemap:{engine:"echarts",menu:true,needsRows:true,effects:true,content:"sql",title:"full",shape:"<code>k</code>,<code>group</code>,<code>v</code>.",render:renderTreemap,formato:fmtTreemap,read:readGraphic,defaults:()=>({type:"treemap",w:720,h:420,title:"Treemap",sql:SQL_TREEMAP,fmt:"money"})},
