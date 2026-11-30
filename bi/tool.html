@@ -2178,7 +2178,14 @@ window.delPage=i=>{ if(MODE!=='edit')return; if(DASH.pages.length<=1||!DASH.page
 const SCALES={blue:{from:"#cfe3ff",to:"#0a3d91"},green:{from:"#d6f0dc",to:"#0f5f33"},teal:{from:"#DBE7F7",to:"#1E3A5F"},orange:{from:"#ffe2c2",to:"#b5540a"}};
 function hex2rgb(h){h=h.replace("#","");return[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];}
 function lerpColor(a,b,t){const A=hex2rgb(a),B=hex2rgb(b);return`rgb(${Math.round(A[0]+(B[0]-A[0])*t)},${Math.round(A[1]+(B[1]-A[1])*t)},${Math.round(A[2]+(B[2]-A[2])*t)})`;}
-function resolveScale(cs){ if(!cs)return null; if(typeof cs==="string")return SCALES[cs]||null; if(cs.from&&cs.to)return cs; return null; }
+function lightenHex(h){ h=String(h).replace("#",""); if(h.length===3)h=h.split("").map(c=>c+c).join(""); const r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16); const m=c=>Math.round(c+(255-c)*0.82); const hx=n=>n.toString(16).padStart(2,"0"); return "#"+hx(m(r))+hx(m(g))+hx(m(b)); }
+function resolveScale(cs){ if(!cs)return null; if(typeof cs==="string"){ if(SCALES[cs])return SCALES[cs]; if(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(cs))return {from:lightenHex(cs),to:cs}; return null; } if(cs&&cs.from&&cs.to)return cs; return null; }
+/* #114 · heat de cualquier color: presets + «color…» (color picker). El motor ya acepta un hex suelto → rampa de un tinte claro a ese color. */
+function heatOptsSel(cur){ const isHex=typeof cur==="string"&&/^#/.test(cur); return Object.keys(SCALES).map(k=>`<option value="${k}" ${cur===k?"selected":""}>${k}</option>`).join("")+`<option value="__c" ${isHex?"selected":""}>color…</option>`; }
+function heatCtrlHTML(cls,cur,w,zeroLabel){ const isHex=typeof cur==="string"&&/^#/.test(cur); const z=zeroLabel||"heat…";
+  return `<select class="${cls}" style="width:${w||78}px" onchange="heatToggle(this)"><option value="" ${!cur?"selected":""}>${z}</option>${heatOptsSel(cur)}</select><input type="color" class="${cls}c" value="${isHex?cur:"#c0392b"}" title="Color del heat" style="width:28px;height:26px;padding:1px;border:1px solid var(--border);border-radius:6px;vertical-align:middle;${isHex?"":"display:none"}">`; }
+window.heatToggle=sel=>{ const c=sel.nextElementSibling; if(c&&c.type==="color")c.style.display=(sel.value==="__c")?"":"none"; };
+function readHeatVal(scope,cls){ const sel=scope.querySelector("."+cls); if(!sel)return undefined; if(sel.value==="__c"){ const c=scope.querySelector("."+cls+"c"); return (c&&c.value)||undefined; } return sel.value||undefined; }
 
 /* ═ Layout en lienzo libre ═ */
 const charts={};
@@ -3300,7 +3307,7 @@ function readTypo(v){ const g=$("typogrid"); if(!g)return; const t={}; g.querySe
 function colRowHTML(name,cc){ cc=cc||{}; return `<div class="colrow" style="display:flex;gap:5px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
     <input class="cr-name" type="text" value="${escA(name||"")}" placeholder="columna" style="flex:1 1 90px;min-width:90px;width:auto">
     ${fmtComposerHTML(cc.fmt)}
-    <select class="cr-heat" style="width:78px"><option value="">heat…</option>${Object.keys(SCALES).map(k=>`<option value="${k}" ${cc.heat===k?"selected":""}>${k}</option>`).join("")}</select>
+    ${heatCtrlHTML("cr-heat",cc.heat,78)}
     <label class="fxrow2" style="white-space:nowrap;margin:0"><input type="checkbox" class="cr-bar" ${cc.bar?"checked":""}>bar</label>
     <label class="fxrow2" style="white-space:nowrap;margin:0"><input type="checkbox" class="cr-arrow" ${cc.arrow?"checked":""}>▲▼</label>
     <select class="cr-align" title="Alineación de la columna" style="width:72px"><option value="" ${!cc.align?"selected":""}>alin.auto</option><option value="left" ${cc.align==="left"?"selected":""}>izq</option><option value="center" ${cc.align==="center"?"selected":""}>centro</option><option value="right" ${cc.align==="right"?"selected":""}>der</option></select>
@@ -3321,7 +3328,7 @@ window.colAddRow=()=>{ const g=$("colgrid"); if(g)g.insertAdjacentHTML("beforeen
 function axRowHTML(label,cc){ cc=cc||{}; const w=cc.agg==="wavg"; return `<div class="axrow" data-ax="${esc(label)}" style="display:flex;gap:5px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
     <span class="ax-name" title="${esc(label)}" style="flex:1 1 130px;min-width:90px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(label)}</span>
     ${fmtComposerHTML(cc.fmt)}
-    <select class="ax-heat" style="width:74px"><option value="">heat…</option>${Object.keys(SCALES).map(k=>`<option value="${k}" ${cc.heat===k?"selected":""}>${k}</option>`).join("")}</select>
+    ${heatCtrlHTML("ax-heat",cc.heat,74)}
     <label class="fxrow2" style="white-space:nowrap;margin:0"><input type="checkbox" class="ax-bar" ${cc.bar?"checked":""}>bar</label>
     <label class="fxrow2" style="white-space:nowrap;margin:0"><input type="checkbox" class="ax-arrow" ${cc.arrow?"checked":""}>▲▼</label>
     <select class="ax-agg" title="Regla del total de fila/columna" style="width:92px" onchange="axAggToggle(this)">${[["","tot: auto"],["sum","Suma"],["avg","Media"],["wavg","Ponderada"],["max","Máx"],["min","Mín"],["median","Mediana"],["none","Ninguno"]].map(([k,l])=>`<option value="${k}" ${(cc.agg||"")===k?"selected":""}>${l}</option>`).join("")}</select>
@@ -3416,7 +3423,7 @@ function fmtTable(v,id){ return `
 /* Entrada única del editor de formato de rejilla; C3+ fusionan aquí las secciones compartidas. */
 function fmtGrid(v,id){ const base = v.type==="matrix" ? fmtMatrix(v) : fmtTable(v,id); return base + secPaint(v) + secBorders(v); }
 function groupCtrl(v){ return CP().visuals.find(x=>x.type==="metricgroup"&&(x.id===v.group||(x.targets||[]).includes(v.id)))||null; }
-function mfRowHTML(c,hb){ c=c||{}; const heatBar=hb?`<select class="mf-heat" style="width:74px;height:28px;flex:0 0 auto"><option value="">heat…</option>${Object.keys(SCALES).map(k=>`<option value="${k}" ${c.heat===k?"selected":""}>${k}</option>`).join("")}</select><label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-bar" ${c.bar?"checked":""}>bar</label><label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-arrow" ${c.arrow?"checked":""}>▲▼</label>`:"";
+function mfRowHTML(c,hb){ c=c||{}; const heatBar=hb?`${heatCtrlHTML("mf-heat",c.heat,74)}<label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-bar" ${c.bar?"checked":""}>bar</label><label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-arrow" ${c.arrow?"checked":""}>▲▼</label>`:"";
   return `<div class="mfmt-row" data-cid="${escA(c.id||"")}" style="display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--border);flex-wrap:nowrap"><span style="flex:1 1 auto;min-width:120px;font-size:12.5px;font-weight:600;color:var(--teal-d)">${esc(c.label||c.id||"")}</span>${fmtComposerHTML(c.fmt)}${heatBar}</div>`; }
 function fmtNumField(v){ const g=groupCtrl(v);
   if(g){ const chips=g.chips||[]; const hb=v.type==="matrix"; return `<div><label>Formato por métrica · grupo «${esc(g.label||'Métrica')}»</label>
@@ -3425,10 +3432,10 @@ function fmtNumField(v){ const g=groupCtrl(v);
   return `<div><label>Formato nº</label><div id="e_fmtbox">${fmtComposerHTML(v.fmt)}</div></div>`; }
 function readMetricFmts(){ const grid=$("mfmtgrid"); if(!grid)return; const g=CP().visuals.find(x=>x.id===grid.getAttribute("data-gid")); if(!g)return;
   grid.querySelectorAll(".mfmt-row").forEach(r=>{ const chip=(g.chips||[]).find(c=>c.id===r.getAttribute("data-cid")); if(!chip)return; const sp=readFmtComposer(r); if(sp)chip.fmt=sp; else delete chip.fmt;
-    const hs=r.querySelector(".mf-heat"); if(hs){ const h=hs.value.trim(); if(h)chip.heat=h; else delete chip.heat; }
+    if(r.querySelector(".mf-heat")){ const h=readHeatVal(r,"mf-heat"); if(h)chip.heat=h; else delete chip.heat; }
     const bc=r.querySelector(".mf-bar"); if(bc){ if(bc.checked)chip.bar=true; else delete chip.bar; }
     const ac=r.querySelector(".mf-arrow"); if(ac){ if(ac.checked)chip.arrow=true; else delete chip.arrow; } }); }
-function fmtMatrix(v){ const grp=groupCtrl(v); const hbCells=grp?"":`<div><label>Heatmap de celda</label><select id="e_heat"><option value="" ${!v.heat?"selected":""}>no</option>${Object.keys(SCALES).map(k=>`<option value="${k}" ${v.heat===k?"selected":""}>${k}</option>`).join("")}</select></div><div><label>Barras de datos</label><select id="e_mbar"><option value="0" ${!v.bar?"selected":""}>no</option><option value="1" ${v.bar?"selected":""}>sí</option></select></div>`;
+function fmtMatrix(v){ const grp=groupCtrl(v); const hbCells=grp?"":`<div><label>Heatmap de celda</label><select id="e_heat" onchange="heatToggle(this)"><option value="" ${!v.heat?"selected":""}>no</option>${heatOptsSel(v.heat)}</select><input type="color" id="e_heatc" value="${(typeof v.heat==="string"&&/^#/.test(v.heat))?v.heat:"#c0392b"}" title="Color del heat" style="width:28px;height:26px;padding:1px;border:1px solid var(--border);border-radius:6px;vertical-align:middle;${(typeof v.heat==="string"&&/^#/.test(v.heat))?"":"display:none"}"></div><div><label>Barras de datos</label><select id="e_mbar"><option value="0" ${!v.bar?"selected":""}>no</option><option value="1" ${v.bar?"selected":""}>sí</option></select></div>`;
   return `
     <div class="sec collapsed"><div class="sech">Valores y formato</div>
       <div class="row"><div style="flex:1 1 100%"><label>Mostrar como %</label><select id="e_mpct"><option value="none" ${(!v.pct||v.pct==="none")?"selected":""}>no (valores)</option><option value="row" ${v.pct==="row"?"selected":""}>% de fila</option><option value="col" ${v.pct==="col"?"selected":""}>% de columna</option><option value="total" ${v.pct==="total"?"selected":""}>% del total</option></select></div></div>
@@ -3489,7 +3496,7 @@ function readTable(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=r
   if(crows.length){ const prev=v.cols||{}; const cols={};
     crows.forEach(r=>{ const name=(r.querySelector(".cr-name")?.value||"").trim(); if(!name)return; const o={};
       const sp=readFmtComposer(r); if(sp)o.fmt=sp;
-      const h=r.querySelector(".cr-heat")?.value; if(h)o.heat=h;
+      const h=readHeatVal(r,"cr-heat"); if(h)o.heat=h;
       if(r.querySelector(".cr-bar")?.checked)o.bar=(typeof prev[name]?.bar==="string")?prev[name].bar:true;
       if(r.querySelector(".cr-arrow")?.checked)o.arrow=true;
       const al=r.querySelector(".cr-align")?.value; if(al)o.align=al;
@@ -3522,12 +3529,12 @@ function readTable(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=r
   if($("e_rowlevels")){ const t=$("e_rowlevels").value.split("\n").map(s=>s.trim()).filter(Boolean); if(t.length)v.rowLevels=t; else delete v.rowLevels; }
   if(document.querySelector(".fxlist"))readFx(v); }
 function readMatrix(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=readFmtComposer(_fb,true); else if($("e_fmt"))v.fmt=$("e_fmt").value; if($("e_sql")&&!LIVE)commitSQLText(v,$("e_sql").value);
-  if($("e_mpct"))v.pct=$("e_mpct").value; if($("e_heat"))v.heat=$("e_heat").value||undefined; if($("e_mbar"))v.bar=$("e_mbar").value==="1"; if($("e_sortrows"))v.sortRows=$("e_sortrows").value;
+  if($("e_mpct"))v.pct=$("e_mpct").value; if($("e_heat")){ const hv=$("e_heat").value; v.heat = hv==="__c" ? (($("e_heatc")&&$("e_heatc").value)||undefined) : (hv||undefined); } if($("e_mbar"))v.bar=$("e_mbar").value==="1"; if($("e_sortrows"))v.sortRows=$("e_sortrows").value;
   if($("e_zebra"))v.zebra=$("e_zebra").checked; if($("e_sticky"))v.sticky=$("e_sticky").checked; if($("e_totfreeze"))v.totalsFreeze=$("e_totfreeze").checked; if($("e_autoh")){v.autoHeight=$("e_autoh").checked;var _mn=parseInt(($("e_minh")||{}).value),_mx=parseInt(($("e_maxh")||{}).value);v.minH=isNaN(_mn)?undefined:_mn;v.maxH=isNaN(_mx)?undefined:_mx;}
   if($("e_autototal"))v.autoTotal=$("e_autototal").checked;
   if($("e_freezecol"))v.freezeCol=$("e_freezecol").checked||undefined; if($("e_fontfamily"))v.fontFamily=$("e_fontfamily").value||undefined; readTypo(v);
   if($("e_fmtaxis")){ const ax=$("e_fmtaxis").value; v.fmtAxis=(ax==="off")?undefined:ax;
-    if(v.fmtAxis){ const af={}; document.querySelectorAll("#axgrid .axrow").forEach(r=>{ const name=r.getAttribute("data-ax"); if(name==null)return; const o={}; const sp=readFmtComposer(r); if(sp)o.fmt=sp; const h=r.querySelector(".ax-heat")?.value; if(h)o.heat=h; if(r.querySelector(".ax-bar")?.checked)o.bar=true; if(r.querySelector(".ax-arrow")?.checked)o.arrow=true; const ag=r.querySelector(".ax-agg")?.value; if(ag)o.agg=ag; if(ag==="wavg"){ const nn=r.querySelector(".ax-num")?.value.trim(); const dd=r.querySelector(".ax-den")?.value.trim(); if(nn)o.num=nn; if(dd)o.den=dd; } if(Object.keys(o).length)af[name]=o; }); if(Object.keys(af).length)v.axisFmt=af; else delete v.axisFmt; }
+    if(v.fmtAxis){ const af={}; document.querySelectorAll("#axgrid .axrow").forEach(r=>{ const name=r.getAttribute("data-ax"); if(name==null)return; const o={}; const sp=readFmtComposer(r); if(sp)o.fmt=sp; const h=readHeatVal(r,"ax-heat"); if(h)o.heat=h; if(r.querySelector(".ax-bar")?.checked)o.bar=true; if(r.querySelector(".ax-arrow")?.checked)o.arrow=true; const ag=r.querySelector(".ax-agg")?.value; if(ag)o.agg=ag; if(ag==="wavg"){ const nn=r.querySelector(".ax-num")?.value.trim(); const dd=r.querySelector(".ax-den")?.value.trim(); if(nn)o.num=nn; if(dd)o.den=dd; } if(Object.keys(o).length)af[name]=o; }); if(Object.keys(af).length)v.axisFmt=af; else delete v.axisFmt; }
   const ts={}; if(v.totStyle&&v.totStyle.total)ts.total=v.totStyle.total; if($("ts_sub_on")?.checked)ts.sub={bg:$("ts_sub_bg").value,fg:$("ts_sub_fg").value,bold:$("ts_sub_bold").checked,border:$("ts_sub_bd").checked}; if(Object.keys(ts).length)v.totStyle=ts; else if($("ts_sub_on"))delete v.totStyle;
   const _mr=readTotMk("rows"); if(_mr!==undefined)v.totRows=_mr; const _mc=readTotMk("cols"); if(_mc!==undefined)v.totCols=_mc; }
   readPaint(v);   // C4: pintado manual
