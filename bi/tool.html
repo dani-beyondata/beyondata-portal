@@ -188,7 +188,7 @@
   table.dt tr.tbl-tot td{border-top:var(--tot-bd,2px solid #aab8c2);font-weight:var(--tot-w,800);background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F)}
   table.dt tr.tbl-sub td{border-top:var(--sub-bd,0);font-weight:var(--sub-w,700);background:var(--sub-bg,#f3f6f8);color:var(--sub-fg,#55606e)}
   .tbl-wrap.totfreeze table.dt tbody tr.tbl-tot td,.tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{position:sticky;bottom:0;z-index:2}
-  .tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F);font-weight:var(--tot-w,inherit)}
+  .tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F);font-weight:var(--tot-w,inherit);border-top:var(--tot-bd,1px solid var(--border))}
 .dt.mx tbody tr.mx-sub td{background:var(--sub-bg,#f3f6f8);color:var(--sub-fg,#55606e);font-weight:var(--sub-w,700)}
   table.dt td.totcol,table.dt th.totcol{border-left:var(--tot-bd,2px solid #aab8c2);font-weight:var(--tot-w,800);background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F)}
 /* #109 · fijar 1ª columna (freeze lateral) — scoped a .frz1, no afecta a tablas sin la clase */
@@ -2825,9 +2825,11 @@ function blineRowHTML(l){ l=l||{}; const sel=(cls,opts,val)=>`<select class="${c
     <button type="button" class="sm" onclick="this.closest('.bline-row').remove()">✕</button>
   </div>`; }
 window.blineAdd=()=>{ const g=$("blinegrid"); if(g)g.insertAdjacentHTML("beforeend",blineRowHTML({})); };
+/* línea de total: booleano (compat) u objeto {width:thin|med|thick, style, color} */
+function totBd(b,dc){ if(b===false)return "0"; if(b===true)return "2px solid "+(dc||"#aab8c2"); if(b&&typeof b==="object"){ const W={thin:"1px",med:"2px",thick:"3px"}[b.width]||b.width||"2px"; return W+" "+(b.style||"solid")+" "+(b.color||dc||"#aab8c2"); } return String(b); }
 function totVars(v){ const cfg=v&&v.totStyle; if(!cfg)return ""; let o=""; const add=(k,x)=>{o+=k+":"+x+";";};
-  if(cfg.total){ const t=cfg.total; if(t.bg)add("--tot-bg",t.bg); if(t.fg)add("--tot-fg",t.fg); if(t.bold!=null)add("--tot-w",t.bold?800:500); if(t.border!=null)add("--tot-bd",t.border?"2px solid #aab8c2":"0"); }
-  if(cfg.sub){ const s=cfg.sub; if(s.bg)add("--sub-bg",s.bg); if(s.fg)add("--sub-fg",s.fg); if(s.bold!=null)add("--sub-w",s.bold?800:500); if(s.border!=null)add("--sub-bd",s.border?"1px solid #c9d3db":"0"); }
+  if(cfg.total){ const t=cfg.total; if(t.bg)add("--tot-bg",t.bg); if(t.fg)add("--tot-fg",t.fg); if(t.bold!=null)add("--tot-w",t.bold?800:500); if(t.border!=null)add("--tot-bd",totBd(t.border,"#aab8c2")); }
+  if(cfg.sub){ const s=cfg.sub; if(s.bg)add("--sub-bg",s.bg); if(s.fg)add("--sub-fg",s.fg); if(s.bold!=null)add("--sub-w",s.bold?800:500); if(s.border!=null)add("--sub-bd",totBd(s.border,"#c9d3db")); }
   return o?` style="${o}"`:""; }
 function renderTableHier(v,rows,cols,cfg,st,el,isNum,fmtOf,levels){
   const SEP="␟"; const groupLevels=levels.slice(0,-1); const leafLabel=levels[levels.length-1]; const valueCols=cols.filter(c=>!levels.includes(c));
@@ -3365,13 +3367,17 @@ function totMkGrid(kind,v){ const st=(v.type==="table"?TBL_STATE:MX_STATE)[v.id]
 window.totAddMk=(kind)=>{ const g=$("totgrid_"+kind); if(!g||g.dataset.ready!=="1")return; const v=CP().visuals[_editIdx]; const st=(v.type==="table"?TBL_STATE:MX_STATE)[v.id]||{}; const labels=(kind==="rows"?st.rowLabels:st.colLabels)||[]; g.insertAdjacentHTML("beforeend",totMkRowHTML(kind,"",{bold:true},labels)); };
 window.totDelMk=(btn)=>{ const r=btn.closest(".totmk-row"); if(!r)return; r.remove(); if(LIVE){ const v=CP().visuals[_editIdx]; if(v){ readMatrix(v); renderVisual(v); } } };
 function totStyleRow(label,key,s,on){ const D=key==="tot"?{bg:"#e9eff5",fg:"#1e3a5f",bd:true}:{bg:"#f3f6f8",fg:"#55606e",bd:false};
-  const bold=(s.bold!=null?s.bold:true), bd=(s.border!=null?s.border:D.bd);
+  const bold=(s.bold!=null?s.bold:true), bd=(s.border!=null?!!s.border:D.bd);
+  const bo=(s.border&&typeof s.border==="object")?s.border:{}; const bdw=bo.width||"med", bds=bo.style||"solid", bdc=bo.color||(key==="tot"?"#aab8c2":"#c9d3db");
+  const wOpt=[["thin","fino"],["med","medio"],["thick","grueso"]].map(([k,l])=>`<option value="${k}" ${bdw===k?"selected":""}>${l}</option>`).join("");
+  const sOpt=[["solid","sólido"],["dashed","discont."],["dotted","punteado"]].map(([k,l])=>`<option value="${k}" ${bds===k?"selected":""}>${l}</option>`).join("");
   return `<div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
     <label class="fxrow2" style="margin:0;width:130px"><input type="checkbox" id="ts_${key}_on" ${on?"checked":""}> ${label}</label>
     <label class="fxrow2" style="margin:0">Fondo <input type="color" id="ts_${key}_bg" value="${s.bg||D.bg}"></label>
     <label class="fxrow2" style="margin:0">Texto <input type="color" id="ts_${key}_fg" value="${s.fg||D.fg}"></label>
     <label class="fxrow2" style="margin:0"><input type="checkbox" id="ts_${key}_bold" ${bold?"checked":""}>Negrita</label>
-    <label class="fxrow2" style="margin:0"><input type="checkbox" id="ts_${key}_bd" ${bd?"checked":""}>Borde</label>
+    <label class="fxrow2" style="margin:0"><input type="checkbox" id="ts_${key}_bd" ${bd?"checked":""} onchange="var o=document.getElementById('ts_${key}_bdopts');if(o)o.style.display=this.checked?'inline-flex':'none'">Línea</label>
+    <span id="ts_${key}_bdopts" style="display:${bd?'inline-flex':'none'};gap:6px;align-items:center;flex-wrap:wrap"><select id="ts_${key}_bdw" style="width:70px">${wOpt}</select><select id="ts_${key}_bds" style="width:96px">${sOpt}</select><input type="color" id="ts_${key}_bdc" value="${bdc}"></span>
   </div>`; }
 /* C2 · editor de tabla reorganizado en las mismas secciones plegables que la matriz.
    Mismos controles e id que antes (readTable no cambia); solo cambia la disposición. */
@@ -3522,8 +3528,8 @@ function readTable(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=r
   readPaint(v);   // C4: pintado manual
   readBorders(v);   // C5: cuadrícula
   if($("ts_tot_on")||$("ts_sub_on")){ const ts={};
-    if($("ts_tot_on")?.checked)ts.total={bg:$("ts_tot_bg").value,fg:$("ts_tot_fg").value,bold:$("ts_tot_bold").checked,border:$("ts_tot_bd").checked};
-    if($("ts_sub_on")?.checked)ts.sub={bg:$("ts_sub_bg").value,fg:$("ts_sub_fg").value,bold:$("ts_sub_bold").checked,border:$("ts_sub_bd").checked};
+    if($("ts_tot_on")?.checked)ts.total={bg:$("ts_tot_bg").value,fg:$("ts_tot_fg").value,bold:$("ts_tot_bold").checked,border:($("ts_tot_bd").checked?{width:$("ts_tot_bdw").value,style:$("ts_tot_bds").value,color:$("ts_tot_bdc").value}:false)};
+    if($("ts_sub_on")?.checked)ts.sub={bg:$("ts_sub_bg").value,fg:$("ts_sub_fg").value,bold:$("ts_sub_bold").checked,border:($("ts_sub_bd").checked?{width:$("ts_sub_bdw").value,style:$("ts_sub_bds").value,color:$("ts_sub_bdc").value}:false)};
     if(Object.keys(ts).length)v.totStyle=ts; else delete v.totStyle; }
   if($("e_topn")){ const t=$("e_topn").value.trim(); if(!t)delete v.topN; else{ try{v.topN=JSON.parse(t);}catch(e){if(!LIVE)alert("Top-N: JSON inválido.\n"+e.message);} } }
   if($("e_rowlevels")){ const t=$("e_rowlevels").value.split("\n").map(s=>s.trim()).filter(Boolean); if(t.length)v.rowLevels=t; else delete v.rowLevels; }
