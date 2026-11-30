@@ -190,6 +190,12 @@
   .tbl-wrap.totfreeze table.dt tbody tr.tbl-tot td,.tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{position:sticky;bottom:0;z-index:2}
   .tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{background:#e9eff5}
   table.dt td.totcol,table.dt th.totcol{border-left:var(--tot-bd,2px solid #aab8c2);font-weight:var(--tot-w,800);background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F)}
+  /* C5 · cuadrícula personalizable. Solo aplica con .bd-grid; sin esa clase, nada cambia. */
+  .dt.bd-grid tbody tr:not(.tbl-tot):not(.tbl-sub):not(.tot) td{border-top:var(--gh,1px solid var(--border))}
+  .dt.bd-grid thead th{border-bottom:var(--gh,2px solid var(--border))}
+  .dt.bd-grid.bd-v td,.dt.bd-grid.bd-v th{border-left:var(--gv,0)}
+  .dt.bd-grid.bd-v td:first-child,.dt.bd-grid.bd-v th:first-child{border-left:0}
+  .dt.bd-grid{border:var(--gbox,0)}
   table.dt tr.tbl-top td{box-shadow:inset 3px 0 0 #E0A800}
   .tbar{position:relative;display:flex;align-items:center;justify-content:flex-end;min-width:54px}
   .tbar-f{position:absolute;left:0;top:2px;bottom:2px;border-radius:3px;opacity:.5}
@@ -2758,6 +2764,26 @@ function secPaint(v){ const st=(v.type==="table"?TBL_STATE:MX_STATE)[v.id]||{}; 
     ${(cols.length||rowL.length)?`<div class="hint" style="margin-top:4px">${cols.length?`Columnas: ${cols.map(c=>`<code>${esc(c)}</code>`).join(" ")}`:""}${rowL.length?`<br>Filas: ${rowL.slice(0,25).map(l=>`<code>${esc(l)}</code>`).join(" ")}`:""}</div>`:`<div class="hint" style="margin-top:4px">Dibuja el visual y reabre el editor para ver las etiquetas disponibles.</div>`}
   </div>`; }
 function readPaint(v){ const g=$("paintgrid"); if(!g)return; const out=[]; g.querySelectorAll(".paint-row").forEach(r=>{ const t=(r.querySelector(".pt-t")||{}).value; const k=(r.querySelector(".pt-k")||{}).value||""; const e={t}; if(t!=="headRow")e.k=k.trim(); const bgon=r.querySelector(".pt-bgon"); if(bgon&&bgon.checked)e.bg=r.querySelector(".pt-bg").value; const fgon=r.querySelector(".pt-fgon"); if(fgon&&fgon.checked)e.fg=r.querySelector(".pt-fg").value; if(r.querySelector(".pt-bold")&&r.querySelector(".pt-bold").checked)e.bold=true; if(r.querySelector(".pt-bd")&&r.querySelector(".pt-bd").checked)e.border=true; if(e.bg||e.fg||e.bold||e.border)out.push(e); }); if(out.length)v.paint=out; else delete v.paint; }
+/* C5 · bordes/cuadrícula */
+function secBorders(v){ const b=v.borders||null; const on=!!b;
+  return `<div class="sec collapsed"><div class="sech">Bordes · cuadrícula</div>
+    <label class="fxrow2"><input type="checkbox" id="e_bd_on" ${on?"checked":""} onchange="var x=document.getElementById('e_bd_box');if(x)x.style.display=this.checked?'':'none'"> Personalizar cuadrícula <span class="hint" style="font-weight:400">(sin marcar = estilo por defecto, no cambia nada)</span></label>
+    <div id="e_bd_box" style="${on?'':'display:none'};margin-top:6px">
+      <div class="optbox"><label class="fxrow2"><input type="checkbox" id="e_bd_h" ${(!b||b.h!==false)?"checked":""}> Líneas horizontales</label><label class="fxrow2"><input type="checkbox" id="e_bd_v" ${(b&&b.v)?"checked":""}> Líneas verticales</label><label class="fxrow2"><input type="checkbox" id="e_bd_outer" ${(b&&b.outer)?"checked":""}> Marco exterior</label></div>
+      <div class="row" style="margin-top:6px"><div><label>Color</label><input type="color" id="e_bd_color" value="${(b&&b.color)||"#e2e8eb"}"></div>
+        <div><label>Grosor</label><select id="e_bd_w"><option value="thin" ${(!b||!b.width||b.width==="thin")?"selected":""}>fino</option><option value="med" ${(b&&b.width==="med")?"selected":""}>medio</option><option value="thick" ${(b&&b.width==="thick")?"selected":""}>grueso</option></select></div>
+        <div><label>Estilo</label><select id="e_bd_s"><option value="solid" ${(!b||!b.style||b.style==="solid")?"selected":""}>sólido</option><option value="dashed" ${(b&&b.style==="dashed")?"selected":""}>discontinuo</option><option value="dotted" ${(b&&b.style==="dotted")?"selected":""}>punteado</option></select></div></div>
+      <div class="hint" style="margin-top:4px">Afecta solo a este visual. Los totales mantienen su borde propio. (Granularidad por fila/columna: C5b.)</div>
+    </div></div>`; }
+function readBorders(v){ const on=$("e_bd_on"); if(!on)return; if(!on.checked){ delete v.borders; return; }
+  const b={}; if($("e_bd_h")&&!$("e_bd_h").checked)b.h=false; if($("e_bd_v")&&$("e_bd_v").checked)b.v=true; if($("e_bd_outer")&&$("e_bd_outer").checked)b.outer=true;
+  const col=($("e_bd_color")||{}).value||""; if(col&&col.toLowerCase()!=="#e2e8eb")b.color=col;
+  const w=($("e_bd_w")||{}).value||"thin"; if(w!=="thin")b.width=w; const s=($("e_bd_s")||{}).value||"solid"; if(s!=="solid")b.style=s;
+  v.borders=b; }
+/* C5 · variables de cuadrícula. Devuelve {cls, sty}; vacíos si el visual no tiene v.borders → render idéntico. */
+function borderVars(v){ const b=v&&v.borders; if(!b)return {cls:"",sty:""};
+  const W={thin:"1px",med:"2px",thick:"3px"}[b.width||"thin"]||"1px"; const S=b.style||"solid"; const C=b.color||"var(--border)"; const line=W+" "+S+" "+C;
+  return {cls:" bd-grid"+(b.v?" bd-v":""), sty:` style="--gh:${(b.h===false)?"0":line};--gv:${b.v?line:"0"};--gbox:${b.outer?line:"0"}"`}; }
 function totVars(v){ const cfg=v&&v.totStyle; if(!cfg)return ""; let o=""; const add=(k,x)=>{o+=k+":"+x+";";};
   if(cfg.total){ const t=cfg.total; if(t.bg)add("--tot-bg",t.bg); if(t.fg)add("--tot-fg",t.fg); if(t.bold!=null)add("--tot-w",t.bold?800:500); if(t.border!=null)add("--tot-bd",t.border?"2px solid #aab8c2":"0"); }
   if(cfg.sub){ const s=cfg.sub; if(s.bg)add("--sub-bg",s.bg); if(s.fg)add("--sub-fg",s.fg); if(s.bold!=null)add("--sub-w",s.bold?800:500); if(s.border!=null)add("--sub-bd",s.border?"1px solid #c9d3db":"0"); }
@@ -2831,6 +2857,7 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   st.rowLabels=[...new Set(data.map(r=>String(r[cols[0]]==null?"":r[cols[0]])))];   // C3: etiquetas para marcar filas total
   const _TR=v.totRows||null;   // C3: marcado por fila con color individual (aditivo; pisa el estilo global solo en esas filas)
   const PI=paintIndex(v);   // C4 · pintado manual
+  const BV=borderVars(v);   // C5 · cuadrícula
   const head=`<tr>${cols.map((c,ci)=>{ const sortable=v.sortable!==false; const php=paintHeadCell(PI,c,ci); return `<th class="${isNum(c)?'num':''}" style="${sortable?'cursor:pointer;':''}${php}" ${sortable?`onclick="tblSort('${v.id}','${c}')"`:""}>${esc(c)}${st.sortCol===c?(st.sortDir==="asc"?" ▲":" ▼"):""}</th>`; }).join("")}</tr>`;
   const body=view.map((r,di)=>{ const rk=rowKind(r); const isT=!!rk; const rowLabel=String(r[cols[0]]==null?"":r[cols[0]]); const mark=_TR&&(rowLabel in _TR)?_TR[rowLabel]:null; const tis=mark?totInlineStyle(mark):"";
     const cls=[(topSet&&topSet.has(r))?"tbl-top":"", rk==="tot"?"tbl-tot":rk==="sub"?"tbl-sub":""].filter(Boolean).join(" ");
@@ -2843,7 +2870,7 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
       return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("")}</tr>`; }).join("");
   let totals=""; if(v.totals&&!hasRK){ totals=`<tr class="tbl-tot">${cols.map((c,i)=>{ if(i===0)return `<td>Total</td>`; const cc=cfg[c]||{}; const s=_aggCol(data,c,isNum,cc); return `<td class="num">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
   let pager=""; if(ps>0&&total>ps){ const pages=Math.ceil(total/ps); pager=`<div class="tbl-pager">${page>0?`<button class="sm" onclick="tblPage('${v.id}',${page-1})">‹</button>`:""}<span>${page+1} / ${pages} · ${total} filas</span>${page<pages-1?`<button class="sm" onclick="tblPage('${v.id}',${page+1})">›</button>`:""}</div>`; }
-  el.innerHTML=tableFxCSS(v.id,buildFx(v))+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${(v.totals&&v.totalsFreeze!==false)?' totfreeze':''}"><table class="dt"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>${pager}`; }
+  el.innerHTML=tableFxCSS(v.id,buildFx(v))+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${(v.totals&&v.totalsFreeze!==false)?' totfreeze':''}"${BV.sty}><table class="dt${BV.cls}"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>${pager}`; }
 window.tblDetect=async id=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; try{ const rows=await q(applyWhere(v.sql)); if(!rows.length){alert("La query no devuelve filas.");return;} const cols=Object.keys(rows[0]); const num=cols.filter(c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number")); const sk=Object.assign({},v.cols||{}); num.forEach(c=>{ if(!sk[c])sk[c]={fmt:v.fmt||"num"}; }); $("e_cols").value=JSON.stringify(sk,null,2); }catch(e){ alert("No pude detectar columnas: "+e.message); } };
 /* Orden interactivo de matriz (cliente, por sesión): filas por columna, columnas por fila, reset.
    Tri-estado: desc → asc → sin orden (vuelve al orden del SQL / colOrd). */
@@ -2889,6 +2916,7 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
   const rangeFor=(rw,c)=> AX==="row"?(rng["r:"+rw]||gR) : AX==="col"?(rng["c:"+c]||gR) : gR;
   const tcls=(rw,c)=>(isTotCol(c)?" tot totcol":"")+(isTotRow(rw)&&!isTotCol(c)?" tot":"");
   const PI=paintIndex(v);   // C4 · pintado manual
+  const BV=borderVars(v);   // C5 · cuadrícula
   const cellHTML=(rw,c,ri,ci)=>{ const pA=paintAt(PI,rw,c,ri+1,ci+1); const key=rw+"||"+c; if(!(key in cell))return `<td class="num${tcls(rw,c)}" style="${pA}"></td>`; const isT=isTotCol(c)||isTotRow(rw); const ts=(isT&&_cfgTot)?totStyFor(rw,c):null; const d=disp(rw,c); const F=fmtFor(rw,c); const R=rangeFor(rw,c);
     const Rc=resolveCell(d,F.fmt,F,R,{heat:(F.heat&&(!isT||(_cfgTot&&!(ts&&ts.bg)))),bar:(F.bar&&(!isT||_cfgTot)),totStyle:ts?totInline(ts):null});
     return `<td class="num${tcls(rw,c)}" style="${Rc.style}${pA}">${Rc.inner}</td>`; };
@@ -2903,7 +2931,7 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
     if(cfEmits(v,"row")&&!isTotRow(rw))return `<td class="${tc.trim()}" style="cursor:pointer;${prh}" title="Filtrar por esta fila" onclick="cfCellClick('${v.id}','row','${cp(rw)}',event)">${esc(rw)}<span class="mx-sort" title="ordenar columnas por esta fila" onclick="event.stopPropagation();mxSortCols('${v.id}','${cp(rw)}')">⇅</span>${arrC(rw)}</td>`;
     return `<td class="${tc.trim()}" style="cursor:pointer;${rsty}${prh}" title="Ordenar columnas por esta fila" onclick="mxSortCols('${v.id}','${cp(rw)}')">${esc(rw)}${arrC(rw)}</td>`; };
   const tdTot=clickable?`<td style="cursor:pointer" title="Ordenar columnas por el total" onclick="mxSortCols('${v.id}','__total__')">Total${arrC("__total__")}</td>`:`<td>Total</td>`;
-  let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${v.totalsFreeze!==false?' totfreeze':''}"><table class="dt mx${_cfgTot?' mx-cfgtot':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(showTot?thTot:"")+`</tr></thead><tbody>`;
+  let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${v.totalsFreeze!==false?' totfreeze':''}"${BV.sty}><table class="dt mx${BV.cls}${_cfgTot?' mx-cfgtot':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(showTot?thTot:"")+`</tr></thead><tbody>`;
   rowvals.forEach((rw,ri)=>{h+=`<tr${isTotRow(rw)?' class="tot"':''}>${tdRow(rw,ri)}`+colvals.map((c,ci)=>cellHTML(rw,c,ri,ci)).join("")+(showTot?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
   if(showTot)h+=`<tr class="tot">${tdTot}`+colvals.map(c=>`<td class="num">${colTotD[c]==null?"":fmtCell(colTotD[c],ctFmt(c))}</td>`).join("")+`<td class="num totcol">${fmtCell(grand,v.fmt)}</td></tr>`;
   h+=`</tbody></table></div>`; el.innerHTML=tableFxCSS(v.id,buildFx(v))+h; }
@@ -3316,7 +3344,7 @@ function fmtTable(v,id){ return `
         <div class="hint">Agrupa la tabla por estas columnas en orden, plegable con ▸/▾ (subtotales en columnas aditivas). La última es la hoja; las columnas de nivel dejan de mostrarse como columnas de valor. Vacío = tabla plana.</div></div>
     </div>`; }
 /* Entrada única del editor de formato de rejilla; C3+ fusionan aquí las secciones compartidas. */
-function fmtGrid(v,id){ const base = v.type==="matrix" ? fmtMatrix(v) : fmtTable(v,id); return base + secPaint(v); }
+function fmtGrid(v,id){ const base = v.type==="matrix" ? fmtMatrix(v) : fmtTable(v,id); return base + secPaint(v) + secBorders(v); }
 function groupCtrl(v){ return CP().visuals.find(x=>x.type==="metricgroup"&&(x.id===v.group||(x.targets||[]).includes(v.id)))||null; }
 function mfRowHTML(c,hb){ c=c||{}; const heatBar=hb?`<select class="mf-heat" style="width:74px;height:28px;flex:0 0 auto"><option value="">heat…</option>${Object.keys(SCALES).map(k=>`<option value="${k}" ${c.heat===k?"selected":""}>${k}</option>`).join("")}</select><label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-bar" ${c.bar?"checked":""}>bar</label><label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-arrow" ${c.arrow?"checked":""}>▲▼</label>`:"";
   return `<div class="mfmt-row" data-cid="${escA(c.id||"")}" style="display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--border);flex-wrap:nowrap"><span style="flex:1 1 auto;min-width:120px;font-size:12.5px;font-weight:600;color:var(--teal-d)">${esc(c.label||c.id||"")}</span>${fmtComposerHTML(c.fmt)}${heatBar}</div>`; }
@@ -3407,6 +3435,7 @@ function readTable(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=r
   if($("e_totbyname"))v.totByName=$("e_totbyname").checked;
   { const _trT=readTotMk("rows"); if(_trT!==undefined){ if(Object.keys(_trT).length)v.totRows=_trT; else delete v.totRows; } }   // C3: marcado de filas total de la tabla
   readPaint(v);   // C4: pintado manual
+  readBorders(v);   // C5: cuadrícula
   if($("ts_tot_on")||$("ts_sub_on")){ const ts={};
     if($("ts_tot_on")?.checked)ts.total={bg:$("ts_tot_bg").value,fg:$("ts_tot_fg").value,bold:$("ts_tot_bold").checked,border:$("ts_tot_bd").checked};
     if($("ts_sub_on")?.checked)ts.sub={bg:$("ts_sub_bg").value,fg:$("ts_sub_fg").value,bold:$("ts_sub_bold").checked,border:$("ts_sub_bd").checked};
@@ -3423,6 +3452,7 @@ function readMatrix(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=
   const ts={}; if(v.totStyle&&v.totStyle.total)ts.total=v.totStyle.total; if($("ts_sub_on")?.checked)ts.sub={bg:$("ts_sub_bg").value,fg:$("ts_sub_fg").value,bold:$("ts_sub_bold").checked,border:$("ts_sub_bd").checked}; if(Object.keys(ts).length)v.totStyle=ts; else if($("ts_sub_on"))delete v.totStyle;
   const _mr=readTotMk("rows"); if(_mr!==undefined)v.totRows=_mr; const _mc=readTotMk("cols"); if(_mc!==undefined)v.totCols=_mc; }
   readPaint(v);   // C4: pintado manual
+  readBorders(v);   // C5: cuadrícula
   if(document.querySelector(".fxlist"))readFx(v); }
 function readKpi(v){ v.label=$("e_label")?.value||v.title; v.kind=$("e_kind")?.value||"money"; v.isPct=$("e_pct")?.value==="1"; if($("e_sqlcy")&&!LIVE)v.sqlCY=$("e_sqlcy").value; if($("e_sqltgt")&&!LIVE)v.sqlTGT=$("e_sqltgt").value; }
 function readHtml(v){ if($("e_sql")&&!LIVE)v.sql=$("e_sql").value; }
