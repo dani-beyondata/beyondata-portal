@@ -2907,7 +2907,7 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
       return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("")}</tr>`; }).join("");
   let totals=""; if(v.totals&&!hasRK){ totals=`<tr class="tbl-tot">${visCols.map((c,i)=>{ if(i===0)return `<td>Total</td>`; const cc=cfg[c]||{}; const s=_aggCol(data,c,isNum,cc); return `<td class="num" style="${colSty(c)}">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
   let pager=""; if(ps>0&&total>ps){ const pages=Math.ceil(total/ps); pager=`<div class="tbl-pager">${page>0?`<button class="sm" onclick="tblPage('${v.id}',${page-1})">‹</button>`:""}<span>${page+1} / ${pages} · ${total} filas</span>${page<pages-1?`<button class="sm" onclick="tblPage('${v.id}',${page+1})">›</button>`:""}</div>`; }
-  el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${(v.totals&&v.totalsFreeze!==false)?' totfreeze':''}"${BV.sty}><table class="dt${BV.cls}${v.freezeCol?' frz1':''}"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>${pager}`; }
+  el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+typoCSS(v)+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${(v.totals&&v.totalsFreeze!==false)?' totfreeze':''}"${BV.sty}><table class="dt${BV.cls}${v.freezeCol?' frz1':''}"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>${pager}`; }
 window.tblDetect=async id=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; try{ const rows=await q(applyWhere(v.sql)); if(!rows.length){alert("La query no devuelve filas.");return;} const cols=Object.keys(rows[0]); const num=cols.filter(c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number")); const sk=Object.assign({},v.cols||{}); num.forEach(c=>{ if(!sk[c])sk[c]={fmt:v.fmt||"num"}; }); $("e_cols").value=JSON.stringify(sk,null,2); }catch(e){ alert("No pude detectar columnas: "+e.message); } };
 /* Orden interactivo de matriz (cliente, por sesión): filas por columna, columnas por fila, reset.
    Tri-estado: desc → asc → sin orden (vuelve al orden del SQL / colOrd). */
@@ -2978,7 +2978,7 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
   let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${v.totalsFreeze!==false?' totfreeze':''}"${BV.sty}><table class="dt mx${BV.cls}${_cfgTot?' mx-cfgtot':''}${v.freezeCol?' frz1':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(showTot?thTot:"")+`</tr></thead><tbody>`;
   rowvals.forEach((rw,ri)=>{const _rt=rowType(rw);h+=`<tr${_rt==="tot"?' class="tot"':_rt==="sub"?' class="mx-sub"':''}>${tdRow(rw,ri)}`+colvals.map((c,ci)=>cellHTML(rw,c,ri,ci)).join("")+(showTot?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
   if(showTot)h+=`<tr class="tot">${tdTot}`+colvals.map(c=>`<td class="num">${colTotD[c]==null?"":fmtCell(colTotD[c],ctFmt(c))}</td>`).join("")+`<td class="num totcol">${fmtCell(grand,v.fmt)}</td></tr>`;
-  h+=`</tbody></table></div>`; el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+h; }
+  h+=`</tbody></table></div>`; el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+typoCSS(v)+h; }
 
 // Fase 2 · barra de progreso x/N
 function progStart(n){ const b=$("bd-progbar"),t=$("bd-prog"); if(b){b.style.opacity="1";b.style.width="0%";} if(t){t.style.opacity="1";t.textContent="⟳ Cargando 0/"+n;} }
@@ -3284,6 +3284,19 @@ function fmtCalheat(v){ const nf=id=>`<select id="${id}">${["int","num","money",
 /* #108 · familias tipográficas (se guardan como stack CSS; el valor "" = por defecto) */
 const TBL_FONTS=[["","Fuente por defecto"],["Inter, system-ui, sans-serif","Inter / sistema"],["Arial, Helvetica, sans-serif","Arial"],["'Helvetica Neue', Helvetica, Arial, sans-serif","Helvetica"],["Verdana, Geneva, sans-serif","Verdana"],["Georgia, 'Times New Roman', serif","Georgia (serif)"],["'Times New Roman', Times, serif","Times New Roman"],["'Courier New', ui-monospace, monospace","Courier (mono)"],["ui-monospace, Menlo, monospace","Mono sistema"]];
 function fontOptsHTML(cur){ return TBL_FONTS.map(([val,lab])=>`<option value="${escA(val)}" ${String(cur||"")===val?"selected":""}>${esc(lab)}</option>`).join(""); }
+/* #112 · tipografía por CLASE de elemento (cabeceras/totales/valores) — estructural, no por etiqueta de datos.
+   Se inyecta como CSS scoped. Lo por-columna (inline) manda sobre esto; esto manda sobre la fuente del visual. */
+function typoCSS(v){ const t=v.typo; if(!t)return ""; const s="#body_"+v.id+" table.dt"; let css="";
+  const rule=(sel,o)=>{ if(!o)return; let d=""; if(o.size)d+="font-size:"+(+o.size)+"px;"; if(o.font)d+="font-family:"+o.font+";"; if(d)css+=sel+"{"+d+"}"; };
+  rule(s+" tbody td", t.value);
+  rule(s+" thead th", t.head);
+  rule(s+" tbody tr.tbl-tot td,"+s+" tbody tr.tbl-sub td,"+s+" tbody tr.tot td,"+s+" tbody tr.mx-sub td,"+s+" td.totcol,"+s+" th.totcol", t.total);
+  return css?"<style>"+css+"</style>":""; }
+function typoRowHTML(cls,label,o){ o=o||{}; return `<div class="typo-row" data-typo="${cls}" style="display:flex;gap:6px;align-items:center;margin-bottom:4px"><span style="flex:0 0 92px;font-size:12px">${label}</span><input class="ty-size" type="number" min="7" max="40" step="1" placeholder="px" title="Tamaño (px)" value="${o.size||""}" style="width:56px"><select class="ty-font" title="Tipo de letra" style="width:120px">${fontOptsHTML(o.font)}</select></div>`; }
+function typoEditorHTML(v){ const t=v.typo||{}; return `<div style="margin-top:8px"><label>Tipografía por elemento</label>
+    <div id="typogrid">${typoRowHTML("head","Cabeceras",t.head)}${typoRowHTML("total","Totales",t.total)}${typoRowHTML("value","Valores",t.value)}</div>
+    <div class="hint">Tamaño y fuente para cabeceras, filas de total/subtotal y celdas de valor. Lo que pongas por columna manda sobre esto.</div></div>`; }
+function readTypo(v){ const g=$("typogrid"); if(!g)return; const t={}; g.querySelectorAll(".typo-row").forEach(r=>{ const k=r.getAttribute("data-typo"); const sz=parseInt(r.querySelector(".ty-size")?.value); const ff=r.querySelector(".ty-font")?.value; const o={}; if(sz>0)o.size=sz; if(ff)o.font=ff; if(Object.keys(o).length)t[k]=o; }); if(Object.keys(t).length)v.typo=t; else delete v.typo; }
 function colRowHTML(name,cc){ cc=cc||{}; return `<div class="colrow" style="display:flex;gap:5px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
     <input class="cr-name" type="text" value="${escA(name||"")}" placeholder="columna" style="flex:1 1 90px;min-width:90px;width:auto">
     ${fmtComposerHTML(cc.fmt)}
@@ -3389,6 +3402,7 @@ function fmtTable(v,id){ return `
         <label class="fxrow2"><input type="checkbox" id="e_sortable" ${v.sortable!==false?"checked":""}> Ordenar al hacer clic en la cabecera</label>
         <label class="fxrow2"><input type="checkbox" id="e_freezecol" ${v.freezeCol?"checked":""}> Fijar la 1ª columna (scroll lateral)</label></div>
       <div class="row" style="margin-top:6px"><div><label>Fuente del visual (toda la tabla)</label><select id="e_fontfamily">${fontOptsHTML(v.fontFamily)}</select></div></div>
+      ${typoEditorHTML(v)}
       <div class="optbox" style="margin-top:6px"><label class="fxrow2"><input type="checkbox" id="e_autoh" ${v.autoHeight?"checked":""} onchange="var m=document.getElementById('e_autoh_mm');if(m)m.style.display=this.checked?'':'none'"> Auto-altura (ajusta el alto al nº de filas; recoloca lo que queda por debajo)</label>
         <div class="row" id="e_autoh_mm" style="${v.autoHeight?'':'display:none'}"><div><label>Alto mín (px)</label><input id="e_minh" type="text" value="${v.minH||120}"></div><div><label>Alto máx (px, vacío = sin tope)</label><input id="e_maxh" type="text" value="${v.maxH||''}"></div></div></div>
       <div class="row" style="margin-top:6px"><div><label>Filas por página (0 = todas)</label><input id="e_pagesize" type="text" value="${v.pageSize||0}"></div></div>
@@ -3427,6 +3441,7 @@ function fmtMatrix(v){ const grp=groupCtrl(v); const hbCells=grp?"":`<div><label
     <div class="sec collapsed"><div class="sech">Estilo de tabla</div>
       <div class="optbox"><label class="fxrow2"><input type="checkbox" id="e_zebra" ${v.zebra?"checked":""}> Filas alternas (zebra)</label><label class="fxrow2"><input type="checkbox" id="e_sticky" ${v.sticky?"checked":""}> Cabecera fija (al hacer scroll)</label><label class="fxrow2"><input type="checkbox" id="e_totfreeze" ${v.totalsFreeze!==false?"checked":""}> Totales fijos al hacer scroll</label><label class="fxrow2"><input type="checkbox" id="e_freezecol" ${v.freezeCol?"checked":""}> Fijar la 1ª columna (scroll lateral)</label></div>
       <div class="row" style="margin-top:6px"><div><label>Fuente del visual (toda la matriz)</label><select id="e_fontfamily">${fontOptsHTML(v.fontFamily)}</select></div></div>
+      ${typoEditorHTML(v)}
       <div class="optbox" style="margin-top:6px"><label class="fxrow2"><input type="checkbox" id="e_autoh" ${v.autoHeight?"checked":""} onchange="var m=document.getElementById('e_autoh_mm');if(m)m.style.display=this.checked?'':'none'"> Auto-altura (ajusta el alto al n&ordm; de filas; recoloca lo que queda por debajo)</label>
         <div class="row" id="e_autoh_mm" style="${v.autoHeight?'':'display:none'}"><div><label>Alto m&iacute;n (px)</label><input id="e_minh" type="text" value="${v.minH||120}"></div><div><label>Alto m&aacute;x (px, vac&iacute;o = sin tope)</label><input id="e_maxh" type="text" value="${v.maxH||''}"></div></div></div>
     </div>
@@ -3469,6 +3484,7 @@ function readTable(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=r
   if($("e_zebra"))v.zebra=$("e_zebra").checked; if($("e_sticky"))v.sticky=$("e_sticky").checked; if($("e_totals"))v.totals=$("e_totals").checked; if($("e_totfreeze"))v.totalsFreeze=$("e_totfreeze").checked; if($("e_sortable"))v.sortable=$("e_sortable").checked; if($("e_autoh")){v.autoHeight=$("e_autoh").checked;var _mn=parseInt(($("e_minh")||{}).value),_mx=parseInt(($("e_maxh")||{}).value);v.minH=isNaN(_mn)?undefined:_mn;v.maxH=isNaN(_mx)?undefined:_mx;}
   if($("e_pagesize"))v.pageSize=Math.max(0,parseInt($("e_pagesize").value)||0);
   if($("e_freezecol"))v.freezeCol=$("e_freezecol").checked||undefined; if($("e_fontfamily"))v.fontFamily=$("e_fontfamily").value||undefined;
+  readTypo(v);
   const crows=document.querySelectorAll("#colgrid .colrow");
   if(crows.length){ const prev=v.cols||{}; const cols={};
     crows.forEach(r=>{ const name=(r.querySelector(".cr-name")?.value||"").trim(); if(!name)return; const o={};
@@ -3509,7 +3525,7 @@ function readMatrix(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=
   if($("e_mpct"))v.pct=$("e_mpct").value; if($("e_heat"))v.heat=$("e_heat").value||undefined; if($("e_mbar"))v.bar=$("e_mbar").value==="1"; if($("e_sortrows"))v.sortRows=$("e_sortrows").value;
   if($("e_zebra"))v.zebra=$("e_zebra").checked; if($("e_sticky"))v.sticky=$("e_sticky").checked; if($("e_totfreeze"))v.totalsFreeze=$("e_totfreeze").checked; if($("e_autoh")){v.autoHeight=$("e_autoh").checked;var _mn=parseInt(($("e_minh")||{}).value),_mx=parseInt(($("e_maxh")||{}).value);v.minH=isNaN(_mn)?undefined:_mn;v.maxH=isNaN(_mx)?undefined:_mx;}
   if($("e_autototal"))v.autoTotal=$("e_autototal").checked;
-  if($("e_freezecol"))v.freezeCol=$("e_freezecol").checked||undefined; if($("e_fontfamily"))v.fontFamily=$("e_fontfamily").value||undefined;
+  if($("e_freezecol"))v.freezeCol=$("e_freezecol").checked||undefined; if($("e_fontfamily"))v.fontFamily=$("e_fontfamily").value||undefined; readTypo(v);
   if($("e_fmtaxis")){ const ax=$("e_fmtaxis").value; v.fmtAxis=(ax==="off")?undefined:ax;
     if(v.fmtAxis){ const af={}; document.querySelectorAll("#axgrid .axrow").forEach(r=>{ const name=r.getAttribute("data-ax"); if(name==null)return; const o={}; const sp=readFmtComposer(r); if(sp)o.fmt=sp; const h=r.querySelector(".ax-heat")?.value; if(h)o.heat=h; if(r.querySelector(".ax-bar")?.checked)o.bar=true; if(r.querySelector(".ax-arrow")?.checked)o.arrow=true; const ag=r.querySelector(".ax-agg")?.value; if(ag)o.agg=ag; if(ag==="wavg"){ const nn=r.querySelector(".ax-num")?.value.trim(); const dd=r.querySelector(".ax-den")?.value.trim(); if(nn)o.num=nn; if(dd)o.den=dd; } if(Object.keys(o).length)af[name]=o; }); if(Object.keys(af).length)v.axisFmt=af; else delete v.axisFmt; }
   const ts={}; if(v.totStyle&&v.totStyle.total)ts.total=v.totStyle.total; if($("ts_sub_on")?.checked)ts.sub={bg:$("ts_sub_bg").value,fg:$("ts_sub_fg").value,bold:$("ts_sub_bold").checked,border:$("ts_sub_bd").checked}; if(Object.keys(ts).length)v.totStyle=ts; else if($("ts_sub_on"))delete v.totStyle;
