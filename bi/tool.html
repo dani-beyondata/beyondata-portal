@@ -2908,8 +2908,12 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
   // totales de display con la regla por eje (rowTot/colTot siguen siendo SUMA para pct/orden)
   const AF0=v.axisFmt||{}, AX0=v.fmtAxis||"off";
   const rowTotD={}, colTotD={};
-  rowvals.forEach(rw=>{ const rule=(AX0==="row"&&AF0[rw]&&AF0[rw].agg)?AF0[rw].agg:"sum"; rowTotD[rw]=rule==="sum"?rowTot[rw]:aggArr(colvals.map(c=>{const k=rw+"||"+c;return (k in cell)?cell[k]:null;}),rule); });
-  colvals.forEach(c=>{ const rule=(AX0==="col"&&AF0[c]&&AF0[c].agg)?AF0[c].agg:"sum"; colTotD[c]=rule==="sum"?colTot[c]:aggArr(rowvals.map(rw=>{const k=rw+"||"+c;return (k in cell)?cell[k]:null;}),rule); });
+  rowvals.forEach(rw=>{ const m=(AX0==="row"&&AF0[rw])?AF0[rw]:null; const rule=(m&&m.agg)?m.agg:"sum";
+    if(rule==="wavg"&&m&&m.num&&m.den){ let sn=0,sd=0; rows.forEach(r=>{ if(r.row===rw){ sn+=(+r[m.num]||0); sd+=(+r[m.den]||0); } }); rowTotD[rw]=sd?sn/sd:null; }
+    else rowTotD[rw]=rule==="sum"?rowTot[rw]:aggArr(colvals.map(c=>{const k=rw+"||"+c;return (k in cell)?cell[k]:null;}),rule); });
+  colvals.forEach(c=>{ const m=(AX0==="col"&&AF0[c])?AF0[c]:null; const rule=(m&&m.agg)?m.agg:"sum";
+    if(rule==="wavg"&&m&&m.num&&m.den){ let sn=0,sd=0; rows.forEach(r=>{ if(r.col===c){ sn+=(+r[m.num]||0); sd+=(+r[m.den]||0); } }); colTotD[c]=sd?sn/sd:null; }
+    else colTotD[c]=rule==="sum"?colTot[c]:aggArr(rowvals.map(rw=>{const k=rw+"||"+c;return (k in cell)?cell[k]:null;}),rule); });
   const rtFmt=rw=>(AX0==="row"&&AF0[rw]&&AF0[rw].fmt)?AF0[rw].fmt:v.fmt;
   const ctFmt=c=>(AX0==="col"&&AF0[c]&&AF0[c].fmt)?AF0[c].fmt:v.fmt;
   const st=MX_STATE[v.id]=MX_STATE[v.id]||{}; st.rowLabels=[...new Set(rows.map(r=>r.row))]; st.colLabels=[...new Set(rows.map(r=>r.col))]; st.rowFmt=dataFmt; const clickable=v.sortable!==false;
@@ -3277,13 +3281,16 @@ function aggRowHTML(name,cc){ cc=cc||{}; const w=cc.agg==="wavg"; return `<div c
 window.aggToggle=sel=>{ const r=sel.closest(".aggrow"); if(!r)return; const w=sel.value==="wavg"; const n=r.querySelector(".ag-num"),d=r.querySelector(".ag-den"); if(n)n.style.display=w?"":"none"; if(d)d.style.display=w?"":"none"; };
 window.colAddRow=()=>{ const g=$("colgrid"); if(g)g.insertAdjacentHTML("beforeend",colRowHTML("",{})); };
 /* mini-grid de formato por eje (fila/columna) para la matriz: etiqueta (no editable) → fmt/heat/bar/▲▼ */
-function axRowHTML(label,cc){ cc=cc||{}; return `<div class="axrow" data-ax="${esc(label)}" style="display:flex;gap:5px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
+function axRowHTML(label,cc){ cc=cc||{}; const w=cc.agg==="wavg"; return `<div class="axrow" data-ax="${esc(label)}" style="display:flex;gap:5px;align-items:center;margin-bottom:4px;flex-wrap:wrap">
     <span class="ax-name" title="${esc(label)}" style="flex:1 1 130px;min-width:90px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(label)}</span>
     ${fmtComposerHTML(cc.fmt)}
     <select class="ax-heat" style="width:74px"><option value="">heat…</option>${Object.keys(SCALES).map(k=>`<option value="${k}" ${cc.heat===k?"selected":""}>${k}</option>`).join("")}</select>
     <label class="fxrow2" style="white-space:nowrap;margin:0"><input type="checkbox" class="ax-bar" ${cc.bar?"checked":""}>bar</label>
     <label class="fxrow2" style="white-space:nowrap;margin:0"><input type="checkbox" class="ax-arrow" ${cc.arrow?"checked":""}>▲▼</label>
-    <select class="ax-agg" title="Regla del total de fila/columna (ponderada → desde SQL)" style="width:92px">${[["","tot: auto"],["sum","Suma"],["avg","Media"],["max","Máx"],["min","Mín"],["median","Mediana"],["none","Ninguno"]].map(([k,l])=>`<option value="${k}" ${(cc.agg||"")===k?"selected":""}>${l}</option>`).join("")}</select></div>`; }
+    <select class="ax-agg" title="Regla del total de fila/columna" style="width:92px" onchange="axAggToggle(this)">${[["","tot: auto"],["sum","Suma"],["avg","Media"],["wavg","Ponderada"],["max","Máx"],["min","Mín"],["median","Mediana"],["none","Ninguno"]].map(([k,l])=>`<option value="${k}" ${(cc.agg||"")===k?"selected":""}>${l}</option>`).join("")}</select>
+    <input class="ax-num" type="text" value="${escA(cc.num||"")}" placeholder="num" title="Numerador (ponderada, columna del SQL)" style="width:62px;display:${w?"":"none"}">
+    <input class="ax-den" type="text" value="${escA(cc.den||"")}" placeholder="den" title="Denominador (ponderada, columna del SQL)" style="width:62px;display:${w?"":"none"}"></div>`; }
+window.axAggToggle=sel=>{ const r=sel.closest(".axrow"); if(!r)return; const w=sel.value==="wavg"; const n=r.querySelector(".ax-num"),d=r.querySelector(".ax-den"); if(n)n.style.display=w?"":"none"; if(d)d.style.display=w?"":"none"; };
 window.mxAxisChanged=(id)=>{ const v=CP().visuals.find(x=>x.id===id); const sel=$("e_fmtaxis"),wrap=$("axgridwrap"),grid=$("axgrid"),gl=$("fmtglobalwrap"); if(!v||!sel||!wrap)return;
   const ax=sel.value; if(gl)gl.style.display=(ax==="off")?"":"none"; if(ax==="off"){ wrap.style.display="none"; return; } wrap.style.display="";
   const st=MX_STATE[id]||{}; const labels=(ax==="row"?st.rowLabels:st.colLabels)||[]; const AF=v.axisFmt||{};
@@ -3471,7 +3478,7 @@ function readMatrix(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=
   if($("e_zebra"))v.zebra=$("e_zebra").checked; if($("e_sticky"))v.sticky=$("e_sticky").checked; if($("e_totfreeze"))v.totalsFreeze=$("e_totfreeze").checked; if($("e_autoh")){v.autoHeight=$("e_autoh").checked;var _mn=parseInt(($("e_minh")||{}).value),_mx=parseInt(($("e_maxh")||{}).value);v.minH=isNaN(_mn)?undefined:_mn;v.maxH=isNaN(_mx)?undefined:_mx;}
   if($("e_autototal"))v.autoTotal=$("e_autototal").checked;
   if($("e_fmtaxis")){ const ax=$("e_fmtaxis").value; v.fmtAxis=(ax==="off")?undefined:ax;
-    if(v.fmtAxis){ const af={}; document.querySelectorAll("#axgrid .axrow").forEach(r=>{ const name=r.getAttribute("data-ax"); if(name==null)return; const o={}; const sp=readFmtComposer(r); if(sp)o.fmt=sp; const h=r.querySelector(".ax-heat")?.value; if(h)o.heat=h; if(r.querySelector(".ax-bar")?.checked)o.bar=true; if(r.querySelector(".ax-arrow")?.checked)o.arrow=true; const ag=r.querySelector(".ax-agg")?.value; if(ag)o.agg=ag; if(Object.keys(o).length)af[name]=o; }); if(Object.keys(af).length)v.axisFmt=af; else delete v.axisFmt; }
+    if(v.fmtAxis){ const af={}; document.querySelectorAll("#axgrid .axrow").forEach(r=>{ const name=r.getAttribute("data-ax"); if(name==null)return; const o={}; const sp=readFmtComposer(r); if(sp)o.fmt=sp; const h=r.querySelector(".ax-heat")?.value; if(h)o.heat=h; if(r.querySelector(".ax-bar")?.checked)o.bar=true; if(r.querySelector(".ax-arrow")?.checked)o.arrow=true; const ag=r.querySelector(".ax-agg")?.value; if(ag)o.agg=ag; if(ag==="wavg"){ const nn=r.querySelector(".ax-num")?.value.trim(); const dd=r.querySelector(".ax-den")?.value.trim(); if(nn)o.num=nn; if(dd)o.den=dd; } if(Object.keys(o).length)af[name]=o; }); if(Object.keys(af).length)v.axisFmt=af; else delete v.axisFmt; }
   const ts={}; if(v.totStyle&&v.totStyle.total)ts.total=v.totStyle.total; if($("ts_sub_on")?.checked)ts.sub={bg:$("ts_sub_bg").value,fg:$("ts_sub_fg").value,bold:$("ts_sub_bold").checked,border:$("ts_sub_bd").checked}; if(Object.keys(ts).length)v.totStyle=ts; else if($("ts_sub_on"))delete v.totStyle;
   const _mr=readTotMk("rows"); if(_mr!==undefined)v.totRows=_mr; const _mc=readTotMk("cols"); if(_mc!==undefined)v.totCols=_mc; }
   readPaint(v);   // C4: pintado manual
