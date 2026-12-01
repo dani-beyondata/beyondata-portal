@@ -167,6 +167,15 @@
   .sl-range{display:flex;align-items:center;gap:6px;flex-wrap:wrap} .sl-range input[type=date]{padding:4px 8px;border:1px solid var(--border);border-radius:8px;font-size:12.5px} .sl-arr{color:var(--muted)}
   .sl-num{display:flex;flex-direction:column;gap:4px} .sl-sliders{position:relative;display:flex;flex-direction:column;gap:2px} .sl-sliders input[type=range]{width:100%;accent-color:var(--teal)}
   .sl-numlbl{font-size:12.5px;color:var(--ink);font-weight:600;display:flex;align-items:center;gap:8px}
+  .sllist{display:flex;flex-direction:column;gap:1px}
+  .sli-row{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:7px;cursor:pointer;font-size:12.5px;color:var(--ink);user-select:none}
+  .sli-row:hover{background:var(--wash,#f2f6f7)}
+  .sli-row.on{color:var(--teal);font-weight:600}
+  .sli-row .sli-lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sli-box{flex:none;width:16px;height:16px;border:1px solid var(--border);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;line-height:1;color:#fff;background:#fff}
+  .sli-box.radio{border-radius:50%}
+  .sli-row.on .sli-box{background:var(--teal);border-color:var(--teal)}
+  .sli-row .plc{margin-left:auto;flex:none}
   .wy-tb{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px;border:1px solid var(--border);border-bottom:none;border-radius:8px 8px 0 0;background:#f6f8f8}
   .wy-tb button{padding:3px 8px;min-width:28px;font-size:13px;line-height:1;background:#fff}
   .wy-tb select{padding:3px 6px;font-size:12px;border:1px solid var(--border);border-radius:6px;background:#fff}
@@ -1853,11 +1862,12 @@ async function slicerOpts(v){ const mode=slicerMode(v);
   if(mode==="prop"){ const r=await q("SELECT property_id,property_name FROM properties ORDER BY property_name"); return r.map(p=>({value:p.property_id,label:p.property_name})); }
   if(mode==="list"||mode==="search"){ try{
       if(v.optSQL&&v.optSQL.trim()){ const r=await q(v.optSQL); const isM=v.slColumn==="m"; return r.map(x=>{ const val=(x.val!==undefined?x.val:Object.values(x)[0]); const lab=(x.label!==undefined&&x.label!==null)?String(x.label):(isM?(MN[Number(val)-1]||String(val)):String(val)); const cnt=x.n!=null?Number(x.n):(x.count!=null?Number(x.count):undefined); return {value:val,label:lab,count:cnt}; }); }
-      const ob=v.slOrderBy; const ord=ob?`MIN(${ob})`:`1`;
-      const sel=v.showCounts
+      const srt=v.slSort||"label_asc"; const byCount=srt==="count_desc"||srt==="count_asc"; const needN=v.showCounts||byCount; const ob=v.slOrderBy;
+      const ord = byCount ? `n ${srt==="count_asc"?"ASC":"DESC"}` : (ob?`MIN(${ob}) ${srt==="label_desc"?"DESC":"ASC"}`:`1 ${srt==="label_desc"?"DESC":"ASC"}`);
+      const sel=needN
       ? `SELECT ${v.slColumn} AS val, COUNT(*) AS n FROM ${v.slTable} WHERE ${v.slColumn} IS NOT NULL GROUP BY ${v.slColumn} ORDER BY ${ord} LIMIT 300`
       : (ob ? `SELECT ${v.slColumn} AS val FROM ${v.slTable} WHERE ${v.slColumn} IS NOT NULL GROUP BY ${v.slColumn} ORDER BY ${ord} LIMIT 300`
-            : `SELECT DISTINCT ${v.slColumn} AS val FROM ${v.slTable} WHERE ${v.slColumn} IS NOT NULL ORDER BY 1 LIMIT 300`);
+            : `SELECT DISTINCT ${v.slColumn} AS val FROM ${v.slTable} WHERE ${v.slColumn} IS NOT NULL ORDER BY ${ord} LIMIT 300`);
       const r=await q(sel); const isM=v.slColumn==="m"; return r.map(x=>({value:x.val,label:isM?(MN[Number(x.val)-1]||String(x.val)):String(x.val),count:x.n!=null?Number(x.n):undefined})); }catch(e){ return []; } }
   if(mode==="numrange"||mode==="daterange"){ try{ const r=await q(`SELECT MIN(${v.slColumn}) lo, MAX(${v.slColumn}) hi FROM ${v.slTable} WHERE ${v.slColumn} IS NOT NULL`); return {min:r[0].lo,max:r[0].hi}; }catch(e){ return {min:0,max:0}; } }
   return []; }
@@ -1871,6 +1881,11 @@ function renderSlicer(v){ const el=$("body_"+v.id); if(!el)return; const inPanel
 function slListUI(v,mode){ const f=FILTERS[v.id]; const cur=(f&&f.kind!=="range"&&f.kind!=="rel"&&f.values)||[]; const opts=SLOPTS[v.id]||[];
   const srch=mode==="search"?`<input class="sl-search" placeholder="buscar…" oninput="slSearch('${v.id}',this.value)" value="${esc(SLSEARCH[v.id]||"")}">`:"";
   const qq=(SLSEARCH[v.id]||"").toLowerCase(); const shown=qq?opts.filter(o=>String(o.label).toLowerCase().includes(qq)):opts;
+  const shape=v.slShape||"pills"; const single=v.selMode==="single";
+  if(shape==="list"){ const it=single?"radio":"check";
+    const allRow=`<div class="sli-row all ${cur.length===0?'on':''}" onclick="slAll('${v.id}')"><span class="sli-box ${it}">${cur.length===0?(single?"●":"✓"):""}</span><span class="sli-lb">Todos</span></div>`;
+    const rows=shown.map(o=>{ const i=opts.indexOf(o); const on=cur.includes(o.value); const cnt=(v.showCounts&&o.count!=null)?`<span class="plc">${o.count}</span>`:""; return `<div class="sli-row ${on?'on':''}" onclick="slTog('${v.id}',${i})"><span class="sli-box ${it}">${on?(single?"●":"✓"):""}</span><span class="sli-lb">${esc(o.label)}</span>${cnt}</div>`; }).join("");
+    return `${srch}<div class="sllist">${allRow}${rows}</div>`; }
   const allBtn=`<span class="pill all ${cur.length===0?'on':''}" onclick="slAll('${v.id}')">Todos</span>`;
   const pills=shown.map(o=>{ const i=opts.indexOf(o); const on=cur.includes(o.value); const cnt=(v.showCounts&&o.count!=null)?` <span class="plc">${o.count}</span>`:""; return `<span class="pill ${on?'on':''}" onclick="slTog('${v.id}',${i})">${esc(o.label)}${cnt}</span>`; }).join("");
   return `${srch}<div class="pills">${allBtn}${pills}</div>`; }
@@ -3704,6 +3719,7 @@ function readHtml(v){ if($("e_sql")&&!LIVE)v.sql=$("e_sql").value; }
 async function readSlicer(v){ if($("e_sltable"))v.slTable=$("e_sltable").value; if($("e_slcol"))v.slColumn=$("e_slcol").value; if($("e_sllabel"))v.label=$("e_sllabel").value; if($("e_sldock"))v.dock=$("e_sldock").value;
   if($("e_sloptsql")){ const t=$("e_sloptsql").value.trim(); if(t)v.optSQL=t; else delete v.optSQL; }
   if($("e_slmode"))v.slMode=$("e_slmode").value; if($("e_slsel"))v.selMode=$("e_slsel").value; if($("e_slcounts"))v.showCounts=$("e_slcounts").checked;
+  if($("e_slsort"))v.slSort=$("e_slsort").value; if($("e_slshape"))v.slShape=$("e_slshape").value;
   if($("e_sldef")){ const t=$("e_sldef").value.trim(); v.slDefault=t?t.split(",").map(s=>s.trim()).filter(Boolean):undefined; }
   v.slKind=(v.slColumn==="m"&&v.slTable==="reservations")?"month":"distinct";
   SLOPTS[v.id]=await slicerOpts(v); if(!LIVE)delete FILTERS[v.id]; readChipFmt(v); }
@@ -3820,6 +3836,7 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
     <div><label>Etiqueta</label><input id="e_sllabel" type="text" value="${esc(v.label||"")}"></div>
     <div style="margin-top:6px"><label>Query de opciones (opcional)</label><textarea id="e_sloptsql" class="fxjson" style="min-height:52px;width:100%" placeholder="SELECT property_name AS val FROM properties WHERE company_id='…' ORDER BY property_name">${esc(v.optSQL||"")}</textarea><div class="hint">Si la rellenas, las opciones del filtro salen de esta query (devuelve <code>val</code> y opcional <code>label</code>) en vez de la columna. Útil para acotar por company.</div></div>
     <div class="row" style="margin-top:6px"><div><label>Modo</label><select id="e_slmode">${slModeOpt("list","Lista")}${slModeOpt("search","Lista + buscador")}${slModeOpt("daterange","Rango de fechas")}${slModeOpt("relative","Fechas relativas")}${slModeOpt("numrange","Rango numérico")}</select></div><div><label>Selección</label><select id="e_slsel"><option value="multi" ${v.selMode!=="single"?"selected":""}>Múltiple</option><option value="single" ${v.selMode==="single"?"selected":""}>Única</option></select></div><div><label>Recuentos</label><label style="display:flex;align-items:center;gap:6px;height:32px"><input type="checkbox" id="e_slcounts" ${v.showCounts?"checked":""}> mostrar (n)</label></div></div>
+    <div class="row" style="margin-top:6px"><div><label>Orden (lista)</label><select id="e_slsort">${[["label_asc","A → Z"],["label_desc","Z → A"],["count_desc","Recuento ↓"],["count_asc","Recuento ↑"]].map(([val,lab])=>`<option value="${val}" ${(v.slSort||"label_asc")===val?"selected":""}>${lab}</option>`).join("")}</select></div><div><label>Forma (lista)</label><select id="e_slshape">${[["pills","Píldoras"],["list","Lista (check/radio)"]].map(([val,lab])=>`<option value="${val}" ${(v.slShape||"pills")===val?"selected":""}>${lab}</option>`).join("")}</select></div></div>
     <div><label>Selección por defecto (valores separados por coma)</label><input id="e_sldef" type="text" value="${esc((v.slDefault||[]).join(", "))}"></div>
     <div class="hint"><b>Rango de fechas</b> y <b>relativas</b> (YTD, últimos 7/30…) necesitan una columna de fecha (p.ej. <code>checkin_date</code>, <code>stay_date</code>). <b>Rango numérico</b>, una columna numérica (<code>production</code>, <code>booking_window</code>). Selección <b>única</b>, recuentos y buscador aplican al modo lista.</div>
     ${(()=>{ const aff=slicerAffects(v.slTable); return `<div class="${aff.length?"cte-note":"cte-warn"}" style="margin-top:7px">${aff.length?`Este slicer filtra <b>${aff.length}</b> visual(es) que usan <code>${esc(v.slTable||"")}</code>: ${aff.map(x=>esc(x.title||x.id)).join(", ")}.`:`⚠ Ningún visual de esta página usa <code>${esc(v.slTable||"")}</code>, así que este slicer <b>no filtra nada</b> todavía. Usa <code>FROM ${esc(v.slTable||"tabla")}</code> en algún visual.`}</div>`; })()}`:"";
