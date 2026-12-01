@@ -2464,17 +2464,30 @@ window.htmlAnalyze=async()=>{ const box=$("html_contract"); if(!box)return; cons
   box.innerHTML=`<div class="hint" style="color:var(--ink);line-height:1.7">${msg}${check}</div><div style="margin-top:6px"><button type="button" class="sm" onclick="htmlUseSkel()">⟵ Poner un esqueleto de SQL con estas columnas</button></div>`; };
 window.htmlUseSkel=()=>{ if($("e_sql")&&window.__htmlSkel){ $("e_sql").value=window.__htmlSkel; $("e_sql").dispatchEvent(new Event("input",{bubbles:true})); const v=CP().visuals[_editIdx]; if(v)v.sql=window.__htmlSkel; fsPreview(); } };
 window.htmlPreset=k=>{ const p=HTML_PRESETS[k]; if(!p)return; const v=CP().visuals[_editIdx]; if(v){ v.html=p.html; v.sql=p.sql; } if($("e_html")){ $("e_html").value=p.html; $("e_html").dispatchEvent(new Event("input",{bubbles:true})); } if($("e_sql")){ $("e_sql").value=p.sql; $("e_sql").dispatchEvent(new Event("input",{bubbles:true})); } fsPreview(); htmlAnalyze(); };
-/* ── Registro de presets de KPI. Cada preset es DATO: sabe traer sus datos y pintarse.
-   El preset 'classic' reutiliza verbatim el fetch + computeKPI + kpiHTML de siempre →
-   los KPIs existentes (sin v.preset) salen 100% idénticos por construcción. Más presets se
-   enchufan aquí sin tocar el motor. (F1 · objetivo 1: migrar sin cambiar nada de datos.) */
+/* ═══ ESQUEMA DE KPI (pipeline) ═══ Un preset es DATO con esta forma:
+   { name, dataMode:'classic'|'columns', slots:[{key,label,type}], resolveData(v)?, render(v,data,tk) }
+   - slots: el "diccionario" que el editor lee para construir el mapeo columna→slot.
+   - resolveData(v): de dónde salen los datos. El clásico trae los suyos (magia de año,
+     sqlCY/sqlTGT). Los presets 'columns' (futuros) NO definen resolveData → caen en la vía
+     genérica: 1 SQL (v.sql) + v.slotMap para atar columnas a slots.
+   - render(v,data,tk): pinta con los slots ya resueltos + tokens de tema.
+   El clásico reutiliza computeKPI+kpiHTML verbatim → los KPIs existentes salen 100% idénticos. */
+const KPI_THEMES={ default:{} };                 // seam de tema (de momento solo el look actual)
+function kpiTokens(v){ return KPI_THEMES[v.theme||"default"]||KPI_THEMES.default; }
+/* Vía genérica (seam real, lista para los presets 'columns' cuando lleguen): 1 SQL → fila → slots */
+async function kpiFetchRow(v){ try{ const rows=await q(applyWhere(v.sql,null,v)); return rows[0]||{}; }catch(e){ return {}; } }
+function kpiBindSlots(preset,row,v){ const out={}; const map=v.slotMap||{}; for(const s of preset.slots){ const col=map[s.key]; out[s.key]= col!=null ? (row[col]??null) : null; } return out; }
+async function kpiResolve(v,preset){ if(preset.resolveData) return await preset.resolveData(v); const row=await kpiFetchRow(v); return kpiBindSlots(preset,row,v); }
 const KPI_PRESETS={
-  classic:{ name:"KPI actual (3 elementos)", async render(v){ const CY=paramVal("$CY",2026), LY=paramVal("$LY",2025);
-    const cy=(await q(applyWhere(v.sqlCY,CY,v)))[0]?.v??null; const ly=(await q(applyWhere(v.sqlCY,LY,v)))[0]?.v??null; const tgt=(await q(applyWhere(v.sqlTGT,CY,v)))[0]?.v??null;
-    let fy=null; try{ fy=(await q(String(v.sqlCY).replaceAll("$YEAR",CY)))[0]?.v??null; }catch(e){}
-    return kpiHTML(computeKPI(v,cy,ly,tgt,fy)); } },
+  classic:{ name:"KPI actual (3 elementos)", dataMode:"classic",
+    slots:[ {key:"value",label:"Valor",type:"number"}, {key:"compare",label:"LYTD (año anterior)",type:"number"}, {key:"target",label:"Objetivo",type:"number"}, {key:"fullyear",label:"Año completo",type:"number"} ],
+    async resolveData(v){ const CY=paramVal("$CY",2026), LY=paramVal("$LY",2025);
+      const value=(await q(applyWhere(v.sqlCY,CY,v)))[0]?.v??null; const compare=(await q(applyWhere(v.sqlCY,LY,v)))[0]?.v??null; const target=(await q(applyWhere(v.sqlTGT,CY,v)))[0]?.v??null;
+      let fullyear=null; try{ fullyear=(await q(String(v.sqlCY).replaceAll("$YEAR",CY)))[0]?.v??null; }catch(e){}
+      return {value,compare,target,fullyear}; },
+    render(v,data,tk){ return kpiHTML(computeKPI(v,data.value,data.compare,data.target,data.fullyear)); } },
 };
-async function renderKPI(v){ const p=KPI_PRESETS[v.preset||"classic"]||KPI_PRESETS.classic; $("body_"+v.id).innerHTML=await p.render(v); }
+async function renderKPI(v){ const p=KPI_PRESETS[v.preset||"classic"]||KPI_PRESETS.classic; const data=await kpiResolve(v,p); $("body_"+v.id).innerHTML=p.render(v,data,kpiTokens(v)); }
 function computeKPI(v,cy,ly,tgt,fy){ const isPct=!!v.isPct,kind=v.kind||"money"; const yoyN=isPct?(cy-ly)*100:(ly?(cy-ly)/ly:null);
   const yoyColor=(yoyN!=null&&yoyN<0)?"#A0453D":"#56B14E",yoyArrow=(yoyN!=null&&yoyN<0)?"▼":"▲"; const yoyTxt=yoyN==null?"–":(isPct?nf(Math.abs(yoyN),1)+" p.p.":nf(Math.abs(yoyN)*100,1)+"%");
   const pctTarget=tgt?cy/tgt:null; let tgtColor="#56B14E"; if(isPct){const d=(cy-tgt)*100;tgtColor=d>=-1?"#56B14E":d>=-3?"#E0A800":"#A0453D";} else if(pctTarget!=null){tgtColor=pctTarget>0.96?"#56B14E":pctTarget>=0.9?"#E0A800":"#A0453D";}
