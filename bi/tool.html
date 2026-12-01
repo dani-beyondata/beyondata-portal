@@ -2533,7 +2533,7 @@ function renderChart(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
   else if(hasSeries){ legend=v.legend!==false; const names=_ordSeries([...new Set(rows.map(r=>r[SC]))]); let totals={}; if(v.stack100){cats.forEach(k=>totals[k]=0);rows.forEach(r=>totals[r[XC]]+=(+r[YC]||0));fmt="pct";}
     series=names.map(nm=>{ const m={}; rows.filter(r=>r[SC]===nm).forEach(r=>m[r[XC]]=r[YC]); const isLine=baseLine||(v.lineSeries||[]).includes(nm); const onAx2=ax2.has(nm);
       return {name:nm,type:isLine?"line":"bar",yAxisIndex:(dual&&onAx2)?1:0,stack:((v.stacked||v.stack100)&&!(v.type==="combo"&&isLine))?"total":undefined,smooth:isLine,areaStyle:v.type==="area"?{opacity:(v.stacked||v.stack100)?.5:.22}:undefined,barWidth:v.barWidth,barCategoryGap:v.barCategoryGap,label:dataLabel(v,horiz,onAx2?fmt2:fmt),data:cats.map(k=>{let val=m[k];if(val==null)return null;return v.stack100?(totals[k]?val/totals[k]:0):val;})}; }); }
-  else { const m={}; rows.forEach(r=>m[r[XC]]=r[YC]); let arr=cats.map(k=>Number(m[k]??0));
+  else { const m={}; rows.forEach(r=>m[r[XC]]=r[YC]); let arr=cats.map(k=>{const _v=m[k];return _v==null?(baseLine?null:0):Number(_v);});
     if(v.sort==="desc"||v.sort==="asc"){ const idx=cats.map((k,i)=>i).sort((a,b)=>v.sort==="desc"?arr[b]-arr[a]:arr[a]-arr[b]); cats=idx.map(i=>cats[i]); arr=idx.map(i=>arr[i]); }
     const grad=(v.gradFrom&&v.gradTo&&!baseLine)?{type:"linear",x:0,y:0,x2:horiz?1:0,y2:horiz?0:1,colorStops:[{offset:0,color:v.gradFrom},{offset:1,color:v.gradTo}]}:null;
     const scale=resolveScale(v.colorScale); let data; if(scale&&!baseLine&&!grad){const mn=Math.min(...arr),mx=Math.max(...arr);data=arr.map(val=>({value:val,itemStyle:{color:lerpColor(scale.from,scale.to,(val-mn)/((mx-mn)||1))}}));}else data=arr;
