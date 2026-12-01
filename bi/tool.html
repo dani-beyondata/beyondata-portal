@@ -2542,6 +2542,30 @@ function renderChart(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
   if(v.targetValue!=null&&v.targetValue!==""&&series.length){ const tv=+v.targetValue; series[0]=Object.assign({},series[0],{markLine:{silent:true,symbol:"none",data:[horiz?{xAxis:tv}:{yAxis:tv}],lineStyle:{type:"dashed",color:v.targetColor||"#A0453D",width:2},label:{show:!!v.targetLabel,formatter:v.targetLabel||"",position:"insideEndTop",color:v.targetColor||"#A0453D",fontSize:10}}}); }
   if(v.markExtremes==="minmax"&&series.length){ const _dlOn=!!(v.dataLabels&&v.dataLabels!=="none"); series[0]=Object.assign({},series[0],{markPoint:{symbol:"circle",symbolSize:9,itemStyle:{color:v.color||"#3D65A8"},label:{show:!_dlOn,position:"top",fontSize:10,fontWeight:700,formatter:p=>fmtValue(p.value,fmt)},data:[{type:"max"},{type:"min"}]}}); }
   if(v.stacked&&!v.stack100&&v.stackTotal&&series.length){ const colT={}; cats.forEach(k=>colT[k]=0); rows.forEach(r=>{colT[r[XC]]=(colT[r[XC]]||0)+(+r[YC]||0);}); for(let i=series.length-1;i>=0;i--){ if(series[i].type==="bar"){ series[i]=Object.assign({},series[i],{label:{show:true,position:"top",fontSize:v.dlSize||10,fontWeight:700,fontFamily:v.dlFont||undefined,color:v.dlColor||"#444",formatter:p=>fmtValue(colT[cats[p.dataIndex]],fmt)}}); break; } } }
+  if(series.some(s=>s.type==="line")){ // ── estilado específico de línea (serie única y multi-serie) ──
+    const _hexA=(h,a)=>{h=String(h||"").replace("#","");if(h.length===3)h=h.split("").map(c=>c+c).join("");const n=parseInt(h,16);return isNaN(n)?String(h):"rgba("+((n>>16)&255)+","+((n>>8)&255)+","+(n&255)+","+a+")";};
+    const nLines=series.filter(s=>s.type==="line").length;
+    const lgrad=(v.lgradFrom&&v.lgradTo)?{type:"linear",x:0,y:0,x2:1,y2:0,colorStops:[{offset:0,color:v.lgradFrom},{offset:1,color:v.lgradTo}]}:null;
+    series.forEach(s=>{ if(s.type!=="line")return;
+      const ls=Object.assign({},s.lineStyle);
+      if(v.lineWidth)ls.width=+v.lineWidth;
+      if(v.lineType&&v.lineType!=="solid")ls.type=v.lineType;
+      if(lgrad&&nLines===1)ls.color=lgrad;
+      if(v.lineShadow){ls.shadowBlur=8;ls.shadowColor="rgba(0,0,0,.28)";ls.shadowOffsetY=3;}
+      if(Object.keys(ls).length)s.lineStyle=ls;
+      if(v.straight)s.smooth=false;
+      if(v.step)s.step=v.step;
+      if(v.symShow===false)s.showSymbol=false; else if(v.symShow===true)s.showSymbol=true;
+      if(v.symSize)s.symbolSize=+v.symSize;
+      if(v.symShape)s.symbol=v.symShape;
+      if(v.connectNulls)s.connectNulls=true;
+      const ac=(typeof ls.color==="string"?ls.color:(s.itemStyle&&s.itemStyle.color))||v.color||"#3D65A8";
+      if(v.endLabel)s.endLabel={show:true,formatter:p=>fmtValue(p.value,fmt),fontSize:10,fontWeight:700,color:ac};
+      if(v.areaGradient)s.areaStyle={opacity:1,color:{type:"linear",x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:_hexA(ac,.38)},{offset:1,color:_hexA(ac,0)}]}};
+      else if(v.areaFill&&!s.areaStyle)s.areaStyle={opacity:v.areaOpacity!=null?+v.areaOpacity:.18};
+      else if(s.areaStyle&&v.areaOpacity!=null)s.areaStyle=Object.assign({},s.areaStyle,{opacity:+v.areaOpacity});
+    });
+  }
   const catAxis={type:"category",data:cats,axisTick:{show:false}},valAxis={type:"value",max:v.stack100?1:undefined,nameTextStyle:{fontSize:10,color:"#8a929b"},axisLabel:{formatter:x=>fmtAxis(x,fmt)}};
   if(v.gridLines==="off")valAxis.splitLine={show:false}; else if(v.gridStyle||v.gridColor)valAxis.splitLine={show:true,lineStyle:{type:v.gridStyle==="dashed"?"dashed":"solid",color:v.gridColor||undefined}};
   const valAxis2=dual?{type:"value",position:"right",name:v.y2Name||undefined,nameTextStyle:{fontSize:10,color:"#8a929b"},splitLine:{show:false},axisLabel:{formatter:x=>fmtAxis(x,fmt2)}}:null;
@@ -2557,7 +2581,7 @@ function renderChart(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
   const _lp=v.legendPos||"top"; let _grid={left:horiz?90:54,right:dual?56:16,top:(hasSeries&&legend)?34:14,bottom:28};
   let _legPos={top:4}; if(_lp==="bottom"){_legPos={bottom:0,top:"auto"};} else if(_lp==="left"){_legPos={left:0,top:"middle",orient:"vertical"};} else if(_lp==="right"){_legPos={right:0,top:"middle",orient:"vertical"};}
   if(legend){ if(_lp==="bottom"){_grid.top=14;_grid.bottom=42;} else if(_lp==="left"){_grid.left=(horiz?90:54)+100;_grid.top=14;} else if(_lp==="right"){_grid.right=(dual?56:16)+100;_grid.top=14;} }
-  if(v.xName)_grid.bottom+=20; if(v.yName)_grid.left+=28; if(v.xLabelRotate)_grid.bottom+=18;
+  if(v.xName)_grid.bottom+=20; if(v.yName)_grid.left+=28; if(v.xLabelRotate)_grid.bottom+=18; if(v.endLabel)_grid.right=(_grid.right||16)+44;
   const _legCfg=legend?Object.assign({type:"scroll",data:legendData||undefined,textStyle:{fontSize:11,width:140,overflow:"truncate"},tooltip:{show:true}},_legPos):undefined;
   ch.setOption({color:(v.colors&&v.colors.length)?v.colors:undefined,grid:_grid,tooltip:tip,legend:_legCfg,xAxis:xA,yAxis:yA,series},true);
   ch.off("click"); applyEch(v); ch.resize(); }
@@ -3274,6 +3298,12 @@ function fmtChart(v){ let h=`<div class="row"><div><label>Color</label>${colorFi
     <div class="row"><div style="flex:1 1 100%"><label>Colores por serie <span class="hint">(hex, separados por coma)</span></label><input id="e_colors" type="text" value="${escA((v.colors||[]).join(", "))}" placeholder="#3D65A8, #E0A800, #56B14E"></div></div>
     <div class="row"><div><label>Degradado (relleno) <input type="checkbox" id="e_gradon" ${(v.gradFrom&&v.gradTo)?"checked":""}></label></div><div><label>De</label>${colorField("e_gradfrom",v.gradFrom||"#5B8FD6")}</div><div><label>A</label>${colorField("e_gradto",v.gradTo||"#1E3A5F")}</div></div>
     <div class="row"><div><label>Total encima (apiladas)</label><select id="e_stacktotal"><option value="0" ${!v.stackTotal?"selected":""}>no</option><option value="1" ${v.stackTotal?"selected":""}>sí</option></select></div></div></div>`;
+  if(v.type==="line"||v.type==="area"||v.type==="combo")h+=`<div class="optbox" style="margin-top:8px"><div style="font-weight:600;font-size:12px;color:var(--teal-d);margin-bottom:4px">Línea</div>
+    <div class="row"><div><label>Grosor</label><input id="e_lw" type="number" min="1" max="10" value="${v.lineWidth||""}"></div><div><label>Tipo</label><select id="e_ltype">${[["solid","sólida"],["dashed","discontinua"],["dotted","punteada"]].map(([k,t])=>`<option value="${k}" ${(v.lineType||"solid")===k?"selected":""}>${t}</option>`).join("")}</select></div><div><label>Trazo</label><select id="e_straight"><option value="0" ${!v.straight?"selected":""}>curva</option><option value="1" ${v.straight?"selected":""}>recto</option></select></div><div><label>Escalón</label><select id="e_step">${[["","no"],["start","inicio"],["middle","medio"],["end","fin"]].map(([k,t])=>`<option value="${k}" ${(v.step||"")===k?"selected":""}>${t}</option>`).join("")}</select></div></div>
+    <div class="row"><div><label>Marcadores</label><select id="e_symshow"><option value="" ${v.symShow===undefined?"selected":""}>auto</option><option value="1" ${v.symShow===true?"selected":""}>sí</option><option value="0" ${v.symShow===false?"selected":""}>no</option></select></div><div><label>Tamaño punto</label><input id="e_symsize" type="number" min="0" max="20" value="${v.symSize||""}"></div><div><label>Forma punto</label><select id="e_symshape">${["","circle","emptyCircle","rect","roundRect","triangle","diamond"].map(k=>`<option value="${k}" ${(v.symShape||"")===k?"selected":""}>${k||"auto"}</option>`).join("")}</select></div></div>
+    <div class="row"><div><label>Relleno de área</label><select id="e_areafill"><option value="" ${!v.areaFill&&!v.areaGradient?"selected":""}>no</option><option value="1" ${v.areaFill&&!v.areaGradient?"selected":""}>sólido</option><option value="grad" ${v.areaGradient?"selected":""}>degradado</option></select></div><div><label>Opacidad área</label><input id="e_areaop" type="number" min="0" max="1" step="0.05" value="${v.areaOpacity!=null?v.areaOpacity:""}"></div><div><label>Sombra</label><select id="e_lshadow"><option value="0" ${!v.lineShadow?"selected":""}>no</option><option value="1" ${v.lineShadow?"selected":""}>sí</option></select></div></div>
+    <div class="row"><div><label>Degradado de línea <input type="checkbox" id="e_lgradon" ${(v.lgradFrom&&v.lgradTo)?"checked":""}></label></div><div><label>De</label>${colorField("e_lgradfrom",v.lgradFrom||"#22d3ee")}</div><div><label>A</label>${colorField("e_lgradto",v.lgradTo||"#6d28d9")}</div></div>
+    <div class="row"><div><label>Conectar nulos</label><select id="e_connull"><option value="0" ${!v.connectNulls?"selected":""}>no</option><option value="1" ${v.connectNulls?"selected":""}>sí</option></select></div><div><label>Etiqueta al final</label><select id="e_endlabel"><option value="0" ${!v.endLabel?"selected":""}>no</option><option value="1" ${v.endLabel?"selected":""}>sí</option></select></div></div></div>`;
   if(v.type==="combo")h+=`<div class="optbox" style="margin-top:8px"><div style="font-weight:600;font-size:12px;color:var(--teal-d);margin-bottom:4px">Combo · por serie</div>
     <div class="row"><div style="flex:1 1 100%"><label>Series como línea <span class="hint">(nombres exactos, separados por coma; el resto van como barra)</span></label><input id="e_lineSeries" type="text" value="${escA((v.lineSeries||[]).join(", "))}" placeholder="Ocupación %, ADR"></div></div>
     <div class="row"><div style="flex:1 1 100%"><label>Series en el eje derecho (2º eje) <span class="hint">(separadas por coma)</span></label><input id="e_axis2" type="text" value="${escA((v.axis2||[]).join(", "))}" placeholder="Ocupación %"></div></div>
@@ -3530,6 +3560,13 @@ function readGraphic(v){ if($("e_color"))v.color=$("e_color").value; const _fb=$
   if($("e_gradon")){ if($("e_gradon").checked){v.gradFrom=$("e_gradfrom").value;v.gradTo=$("e_gradto").value;} else {v.gradFrom=undefined;v.gradTo=undefined;} }
   if($("e_stacktotal"))v.stackTotal=$("e_stacktotal").value==="1"||undefined;
   if($("e_xrot"))v.xLabelRotate=parseInt($("e_xrot").value)||undefined; if($("e_dlrot"))v.dlRotate=parseInt($("e_dlrot").value)||undefined;
+  if($("e_lw"))v.lineWidth=parseInt($("e_lw").value)||undefined; if($("e_ltype"))v.lineType=$("e_ltype").value||undefined;
+  if($("e_straight"))v.straight=$("e_straight").value==="1"||undefined; if($("e_step"))v.step=$("e_step").value||undefined;
+  if($("e_symshow"))v.symShow=$("e_symshow").value===""?undefined:($("e_symshow").value==="1"); if($("e_symsize"))v.symSize=parseInt($("e_symsize").value)||undefined; if($("e_symshape"))v.symShape=$("e_symshape").value||undefined;
+  if($("e_areafill")){const a=$("e_areafill").value;v.areaFill=a==="1"||undefined;v.areaGradient=a==="grad"||undefined;} if($("e_areaop")){const o=parseFloat($("e_areaop").value);v.areaOpacity=isNaN(o)?undefined:o;}
+  if($("e_lshadow"))v.lineShadow=$("e_lshadow").value==="1"||undefined;
+  if($("e_lgradon")){ if($("e_lgradon").checked){v.lgradFrom=$("e_lgradfrom").value;v.lgradTo=$("e_lgradto").value;} else {v.lgradFrom=undefined;v.lgradTo=undefined;} }
+  if($("e_connull"))v.connectNulls=$("e_connull").value==="1"||undefined; if($("e_endlabel"))v.endLabel=$("e_endlabel").value==="1"||undefined;
   if($("e_lineSeries")){const a=$("e_lineSeries").value.split(",").map(s=>s.trim()).filter(Boolean);v.lineSeries=a.length?a:undefined;}
   if($("e_axis2")){const a=$("e_axis2").value.split(",").map(s=>s.trim()).filter(Boolean);v.axis2=a.length?a:undefined;}
   if($("e_fmt2"))v.fmt2=$("e_fmt2").value||undefined; if($("e_yname"))v.yName=$("e_yname").value.trim()||undefined; if($("e_y2name"))v.y2Name=$("e_y2name").value.trim()||undefined;
