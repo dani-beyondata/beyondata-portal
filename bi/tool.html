@@ -3991,7 +3991,8 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
       const fmtCell=s=>(s.type==='number'&&s.fmt!=null)?`<select id="e_slotfmt_${s.key}" title="Formato de este número">${fmtOpt(kpiSlotFmt(v,s.key,s.fmt||''))}</select>`:'';
       const lblCell=s=>`<div style="width:160px;font-size:12.5px">${esc(s.label||s.key)}<div style="color:var(--muted);font-size:11px">${esc(s.type)}</div></div>`;
       const rowFor=s=>{ if(s.col){ // contrato: la columna se enlaza por NOMBRE, sin desplegable
-          const mark=!cols.length?`<span style="color:var(--muted)">columna <code>${esc(s.col)}</code></span>`:(cols.includes(s.col)?`<span style="color:#2F7A34">✓ <code>${esc(s.col)}</code></span>`:`<span style="color:#b4322a">✗ falta <code>${esc(s.col)}</code> en tu SQL</span>`);
+          const eff=(v.slotMap&&v.slotMap[s.key])?v.slotMap[s.key]:s.col;
+          const mark=!cols.length?`<span style="color:var(--muted)">columna <code>${esc(eff)}</code></span>`:(cols.includes(eff)?`<span style="color:#2F7A34">✓ <code>${esc(eff)}</code></span>`:`<span style="color:#b4322a">✗ falta <code>${esc(eff)}</code> en tu SQL</span>`);
           return `<div class="row" style="align-items:center;gap:8px">${lblCell(s)}<div style="flex:1;font-size:12.5px">${mark}</div><div style="width:120px">${fmtCell(s)}</div></div>`; }
         // slot sin convención (p.ej. 'num'): desplegable de mapeo explícito
         return `<div class="row" style="align-items:center;gap:8px">${lblCell(s)}<span style="color:var(--muted)">←</span><div style="flex:1"><select id="e_slot_${s.key}">${opt((v.slotMap||{})[s.key])}</select></div><div style="width:120px">${fmtCell(s)}</div></div>`; };
@@ -4030,7 +4031,9 @@ window.editVisual=(id,isNew)=>{ const i=CP().visuals.findIndex(x=>x.id===id); if
   EDIT_ID=id; _editIdx=i; _editBackup=JSON.stringify(v); _editMetricId=null; _editIsNew=!!isNew; _kpiCols=[];
   $("fs_title").textContent="Editar · "+(v.title||id)+"  ·  "+v.type;
   const noLeft=v.type==="text"; $("fs_left").style.display=noLeft?"none":""; $("fs_resize").style.display=noLeft?"none":""; applyFsWidth(noLeft); attachFsResize();
-  attachFsEditor(v,id); $("fsedit").classList.add("open"); fsPreview(); };
+  attachFsEditor(v,id); $("fsedit").classList.add("open"); fsPreview();
+  // KPI en modo columnas: auto-leer las columnas del SQL para que el contrato (✓/✗) refleje el SQL real sin pulsar el botón
+  if(v.type==="kpi"){ const pr=KPI_PRESETS[v.preset||"classic"]; if(pr&&pr.dataMode==="columns"&&v.sql&&String(v.sql).trim())kpiReadCols(); } };
 let _fsW=parseInt(localStorage.getItem("bd_fsw"))||544;
 function applyFsWidth(noLeft){ const r=$("fs_right"); if(!r)return; if(noLeft){ r.style.width="100%"; r.style.maxWidth="none"; } else { r.style.width=_fsW+"px"; r.style.maxWidth="72vw"; } }
 function attachFsResize(){ const h=$("fs_resize"); if(!h||h._wired)return; h._wired=true;
