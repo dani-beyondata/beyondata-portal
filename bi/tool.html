@@ -2576,7 +2576,7 @@ function renderChart(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
       const _num=x=>(x&&typeof x==="object")?x.value:x;
       const delta=up.data.map((u,i)=>{ const uu=_num(u),ll=_num(lo.data[i]); return (uu==null||ll==null)?null:(+uu-+ll); });
       _bandName=v.band.label||"Rango";
-      const bandSeries={name:_bandName,type:"line",stack:"__band",data:delta,lineStyle:{opacity:0,width:0},areaStyle:{color:bcol,opacity:bop},showSymbol:false,emphasis:{disabled:true},silent:true,z:1};
+      const bandSeries={name:_bandName,type:"line",smooth:lo.smooth,step:lo.step,stack:"__band",data:delta,lineStyle:{opacity:0,width:0},areaStyle:{color:bcol,opacity:bop},showSymbol:false,emphasis:{disabled:true},silent:true,z:1};
       series.splice(series.indexOf(lo)+1,0,bandSeries);
     }
   }
