@@ -2485,27 +2485,15 @@ function kfmt(val,f){ if(val==null||val==="")return ""; if(!f)return String(val)
 function kpiSlotFmt(v,key,def){ return (v.slotFmt&&v.slotFmt[key]!=null)?v.slotFmt[key]:def; }
 const KPI_PRESETS={
   classic:{ name:"KPI actual (3 elementos)", dataMode:"columns",
-    // Cada dato de la tarjeta = una columna del SQL. Los 'number' con fmt se formatean; el resto (texto/color/barra) se pinta tal cual. col = columna por convención (defaulteable, remapeable).
+    // CONTRATO DE COLUMNAS (100% SQL, cero cálculo en JS): el SQL devuelve estas columnas por nombre y la tarjeta las pinta.
+    // Los 'number' con fmt se FORMATEAN (money/int/%); el resto (texto/color/barra) se pinta literal.
     slots:[ {key:"label",label:"Etiqueta / nombre",type:"text",col:"lbl"},
       {key:"value",label:"Valor",type:"number",fmt:"money",col:"cy"}, {key:"compare",label:"LYTD (año anterior)",type:"number",fmt:"money",col:"ly"}, {key:"target",label:"Objetivo",type:"number",fmt:"money",col:"tgt"}, {key:"fullyear",label:"Año completo",type:"number",fmt:"money",col:"fy"},
       {key:"yoytxt",label:"YoY (texto)",type:"text",col:"yoytxt",auto:true}, {key:"arrow",label:"YoY flecha",type:"text",col:"arrow",auto:true}, {key:"yoycolor",label:"YoY color",type:"color",col:"yoycolor",auto:true},
       {key:"pcttgt",label:"% objetivo (texto)",type:"text",col:"pcttgt",auto:true}, {key:"tgtcolor",label:"Semáforo color",type:"color",col:"tgtcolor",auto:true}, {key:"tgttext",label:"Semáforo texto",type:"color",col:"tgttext",auto:true}, {key:"tgtbg",label:"Semáforo fondo",type:"color",col:"tgtbg",auto:true}, {key:"barw",label:"Barra objetivo (0-100)",type:"number",col:"barw",auto:true},
       {key:"fypct",label:"Año (texto)",type:"text",col:"fypct",auto:true}, {key:"fybarw",label:"Barra año (0-100)",type:"number",col:"fybarw",auto:true} ],
-    async resolveData(v){
-      if(v.sql&&String(v.sql).trim()){ const row=await kpiFetchRow(v); return kpiBindSlots(this,row,v); }
-      // legacy year-magic (tarjetas antiguas sin SQL de columnas)
-      const CY=paramVal("$CY",2026), LY=paramVal("$LY",2025);
-      const value=(await q(applyWhere(v.sqlCY,CY,v)))[0]?.v??null; const compare=(await q(applyWhere(v.sqlCY,LY,v)))[0]?.v??null; const target=(await q(applyWhere(v.sqlTGT,CY,v)))[0]?.v??null;
-      let fullyear=null; try{ fullyear=(await q(String(v.sqlCY).replaceAll("$YEAR",CY)))[0]?.v??null; }catch(e){}
-      return {value,compare,target,fullyear}; },
-    render(v,data,tk){
-      const fmt=k=>kpiSlotFmt(v,k,"money");
-      // ¿el SQL trae el semáforo ya calculado? → pintarlo tal cual (100% SQL). Si no → fallback que calcula en JS.
-      const hasD = data.yoytxt!=null || data.pcttgt!=null || data.fypct!=null;
-      if(!hasD){ const kind=(v.slotFmt&&v.slotFmt.value)||v.kind||"money"; const isPct=/^(pct|pp)/.test(kind);
-        return kpiHTML(computeKPI(Object.assign({},v,{kind,isPct}),data.value,data.compare,data.target,data.fullyear)); }
-      const col=(x,def)=>x!=null?String(x):(def||"");
-      const d={ cyTxt:kfmt(data.value,fmt("value")), lbl:(data.label!=null&&data.label!=="")?String(data.label):(v.label||v.title),
+    render(v,data,tk){ const fmt=k=>kpiSlotFmt(v,k,"money"); const col=(x,def)=>x!=null?String(x):(def||"");
+      const d={ cyTxt:kfmt(data.value,fmt("value")), lbl:col(data.label),
         lyTxt:kfmt(data.compare,fmt("compare")), tgtTxt:kfmt(data.target,fmt("target")), fyTxt:kfmt(data.fullyear,fmt("fullyear")),
         yoyArrow:col(data.arrow), yoyTxt:col(data.yoytxt), yoyColor:col(data.yoycolor,"#56B14E"),
         pctTgtTxt:col(data.pcttgt), tgtColor:col(data.tgtcolor,"#56B14E"), tgtText:col(data.tgttext,"#2F7A34"), tgtBg:col(data.tgtbg,"#E9F5EA"),
@@ -2516,7 +2504,7 @@ const KPI_PRESETS={
     render(v,data,tk){ const vf=kpiSlotFmt(v,"value","money");
       const valTxt=(data.value==null)?"–":kfmt(data.value,vf);
       const lab=(data.label!=null&&data.label!=="")?String(data.label):(v.label||"");
-      let dh=""; if(data.delta!=null){ const pos=(+data.delta)>=0; dh=`<span style="color:${pos?"var(--k-good,#56B14E)":"var(--k-bad,#A0453D)"};font-weight:700;margin-left:10px">${pos?"▲":"▼"} ${nf(Math.abs(+data.delta)*100,1)}%</span>`; }
+      let dh=""; if(data.delta!=null&&data.delta!==""){ const pos=(+data.delta)>=0; const dtxt=kfmt(Math.abs(+data.delta),kpiSlotFmt(v,"delta","pct1")); dh=`<span style="color:${pos?"var(--k-good,#56B14E)":"var(--k-bad,#A0453D)"};font-weight:700;margin-left:10px">${pos?"▲":"▼"} ${dtxt}</span>`; }
       return `<div style="box-sizing:border-box;height:100%;display:flex;flex-direction:column;justify-content:center;padding:16px;border:2px solid var(--k-border,#d7dbe0);border-radius:16px;background:var(--k-bg,#fff);font-family:var(--k-font,'Segoe UI',Arial,sans-serif)"><div style="display:flex;align-items:baseline"><span style="font-size:34px;font-weight:400;color:var(--k-ink,#1a1d24);line-height:1.02;letter-spacing:-.02em">${valTxt}</span>${dh}</div><div style="font-size:14px;font-weight:500;color:var(--k-mut,#8a8f98);margin-top:2px">${esc(lab)}</div></div>`; } },
 };
 async function renderKPI(v){ const p=KPI_PRESETS[v.preset||"classic"]||KPI_PRESETS.classic; const data=await kpiResolve(v,p); $("body_"+v.id).innerHTML=p.render(v,data,kpiTokens(v)); }
@@ -4000,16 +3988,22 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
       const cols=[...new Set([..._kpiCols,...Object.values(v.slotMap||{})].filter(Boolean))];
       const opt=sel=>`<option value="">— sin asignar —</option>`+cols.map(c=>`<option value="${esc(c)}" ${sel===c?"selected":""}>${esc(c)}</option>`).join("");
       const fmtOpt=cur=>KPI_FMTS.map(([val,lbl])=>`<option value="${val}" ${cur===val?"selected":""}>${esc(lbl)}</option>`).join("");
-      const prefill=s=>(v.slotMap&&v.slotMap[s.key]!=null&&v.slotMap[s.key]!=="")?v.slotMap[s.key]:(cols.includes(s.col)?s.col:"");
-      const rowFor=s=>`<div class="row" style="align-items:center;gap:8px"><div style="width:150px;font-size:12.5px">${esc(s.label||s.key)}<div style="color:var(--muted);font-size:11px">${esc(s.type)}${s.col?' · <code>'+esc(s.col)+'</code>':''}</div></div><span style="color:var(--muted)">←</span><div style="flex:1"><select id="e_slot_${s.key}">${opt(prefill(s))}</select></div><div style="width:120px">${(s.type==='number'&&s.fmt!=null)?`<select id="e_slotfmt_${s.key}" title="Formato de este número">${fmtOpt(kpiSlotFmt(v,s.key,s.fmt||''))}</select>`:'<span style="color:var(--muted);font-size:11px">tal cual</span>'}</div></div>`;
+      const fmtCell=s=>(s.type==='number'&&s.fmt!=null)?`<select id="e_slotfmt_${s.key}" title="Formato de este número">${fmtOpt(kpiSlotFmt(v,s.key,s.fmt||''))}</select>`:'';
+      const lblCell=s=>`<div style="width:160px;font-size:12.5px">${esc(s.label||s.key)}<div style="color:var(--muted);font-size:11px">${esc(s.type)}</div></div>`;
+      const rowFor=s=>{ if(s.col){ // contrato: la columna se enlaza por NOMBRE, sin desplegable
+          const mark=!cols.length?`<span style="color:var(--muted)">columna <code>${esc(s.col)}</code></span>`:(cols.includes(s.col)?`<span style="color:#2F7A34">✓ <code>${esc(s.col)}</code></span>`:`<span style="color:#b4322a">✗ falta <code>${esc(s.col)}</code> en tu SQL</span>`);
+          return `<div class="row" style="align-items:center;gap:8px">${lblCell(s)}<div style="flex:1;font-size:12.5px">${mark}</div><div style="width:120px">${fmtCell(s)}</div></div>`; }
+        // slot sin convención (p.ej. 'num'): desplegable de mapeo explícito
+        return `<div class="row" style="align-items:center;gap:8px">${lblCell(s)}<span style="color:var(--muted)">←</span><div style="flex:1"><select id="e_slot_${s.key}">${opt((v.slotMap||{})[s.key])}</select></div><div style="width:120px">${fmtCell(s)}</div></div>`; };
       const datos=pr.slots.filter(s=>!s.auto).map(rowFor).join("");
       const sem=pr.slots.filter(s=>s.auto).map(rowFor).join("");
+      const byConv=pr.slots.some(s=>s.col);
       sqlInner=`${psel}<div style="margin-top:8px"><label>SQL (una · devuelve las columnas que uses)</label><textarea id="e_sql" style="min-height:120px">${esc(v.sql||"")}</textarea></div>
         <div style="margin:8px 0"><button type="button" class="sm primary" onclick="kpiReadCols()">🔎 Leer columnas de la SQL</button> <span class="hint" id="e_kcolinfo">${cols.length?cols.length+" columna(s): "+cols.join(", "):"pulsa para leer las columnas"}</span></div>
-        <div class="sec"><div class="sech">Mapeo de columnas → slots</div>
-          <div class="hint" style="margin:2px 0 6px">Cada dato de la tarjeta sale de una <b>columna del SQL</b>. Los números se formatean; el semáforo (ya calculado en el SQL) se pinta tal cual. Se pre-rellena por nombre de columna; puedes remapear.</div>
+        <div class="sec"><div class="sech">${byConv?"Columnas que debe traer el SQL":"Mapeo de columnas → slots"}</div>
+          <div class="hint" style="margin:2px 0 6px">${byConv?"El SQL devuelve cada dato con su <b>nombre de columna</b> y la tarjeta lo pinta. Cero cálculo en la tarjeta: YoY, %obj, año, colores y barras se calculan <b>en tu SQL</b>. Solo los números se formatean aquí.":"Cada slot apunta a una columna del SQL."}</div>
           <div style="font-weight:700;font-size:12px;color:var(--teal-d);margin:6px 0 2px">Datos</div>${datos}
-          <div style="font-weight:700;font-size:12px;color:var(--teal-d);margin:12px 0 2px">Semáforo · YoY, objetivo, año, colores y barras</div>${sem}</div>`;
+          ${sem?`<div style="font-weight:700;font-size:12px;color:var(--teal-d);margin:12px 0 2px">Semáforo · YoY, objetivo, año, colores y barras</div>${sem}`:""}</div>`;
     } else {
       sqlInner=`${psel}<div style="margin-top:8px"><label>SQL · valor</label><textarea id="e_sqlcy">${esc(v.sqlCY||"")}</textarea></div><div style="margin-top:6px"><label>SQL · target</label><textarea id="e_sqltgt" style="min-height:70px">${esc(v.sqlTGT||"")}</textarea></div>`;
     } }
