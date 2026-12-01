@@ -2472,6 +2472,7 @@ window.htmlPreset=k=>{ const p=HTML_PRESETS[k]; if(!p)return; const v=CP().visua
      genérica: 1 SQL (v.sql) + v.slotMap para atar columnas a slots.
    - render(v,data,tk): pinta con los slots ya resueltos + tokens de tema.
    El clásico reutiliza computeKPI+kpiHTML verbatim → los KPIs existentes salen 100% idénticos. */
+let _kpiCols=[];                                  // columnas leídas de la SQL (modo columns), para el editor
 const KPI_THEMES={ default:{} };                 // seam de tema (de momento solo el look actual)
 function kpiTokens(v){ return KPI_THEMES[v.theme||"default"]||KPI_THEMES.default; }
 /* Vía genérica (seam real, lista para los presets 'columns' cuando lleguen): 1 SQL → fila → slots */
@@ -2486,6 +2487,13 @@ const KPI_PRESETS={
       let fullyear=null; try{ fullyear=(await q(String(v.sqlCY).replaceAll("$YEAR",CY)))[0]?.v??null; }catch(e){}
       return {value,compare,target,fullyear}; },
     render(v,data,tk){ return kpiHTML(computeKPI(v,data.value,data.compare,data.target,data.fullyear)); } },
+  num:{ name:"Número + etiqueta", dataMode:"columns",
+    slots:[ {key:"value",label:"Valor",type:"number"}, {key:"label",label:"Etiqueta",type:"text"}, {key:"delta",label:"Variación (opcional)",type:"number"} ],
+    render(v,data,tk){ const kind=v.kind||"money";
+      const valTxt=(data.value==null)?"–":fmtValue(data.value,kind);
+      const lab=(data.label!=null&&data.label!=="")?String(data.label):(v.label||"");
+      let dh=""; if(data.delta!=null){ const pos=(+data.delta)>=0; dh=`<span style="color:${pos?"var(--k-good,#56B14E)":"var(--k-bad,#A0453D)"};font-weight:700;margin-left:10px">${pos?"▲":"▼"} ${nf(Math.abs(+data.delta)*100,1)}%</span>`; }
+      return `<div style="box-sizing:border-box;height:100%;display:flex;flex-direction:column;justify-content:center;padding:16px;border:2px solid var(--k-border,#d7dbe0);border-radius:16px;background:var(--k-bg,#fff);font-family:var(--k-font,'Segoe UI',Arial,sans-serif)"><div style="display:flex;align-items:baseline"><span style="font-size:34px;font-weight:400;color:var(--k-ink,#1a1d24);line-height:1.02;letter-spacing:-.02em">${valTxt}</span>${dh}</div><div style="font-size:14px;font-weight:500;color:var(--k-mut,#8a8f98);margin-top:2px">${esc(lab)}</div></div>`; } },
 };
 async function renderKPI(v){ const p=KPI_PRESETS[v.preset||"classic"]||KPI_PRESETS.classic; const data=await kpiResolve(v,p); $("body_"+v.id).innerHTML=p.render(v,data,kpiTokens(v)); }
 function computeKPI(v,cy,ly,tgt,fy){ const isPct=!!v.isPct,kind=v.kind||"money"; const yoyN=isPct?(cy-ly)*100:(ly?(cy-ly)/ly:null);
@@ -3753,7 +3761,11 @@ function readMatrix(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=
   readPaint(v);   // C4: pintado manual
   readBorders(v);   // C5: cuadrícula
   if(document.querySelector(".fxlist"))readFx(v); }
-function readKpi(v){ v.label=$("e_label")?.value||v.title; v.kind=$("e_kind")?.value||"money"; v.isPct=$("e_pct")?.value==="1"; if($("e_sqlcy")&&!LIVE)v.sqlCY=$("e_sqlcy").value; if($("e_sqltgt")&&!LIVE)v.sqlTGT=$("e_sqltgt").value; }
+function readKpi(v){ v.label=$("e_label")?.value||v.title; v.kind=$("e_kind")?.value||"money"; v.isPct=$("e_pct")?.value==="1";
+  if($("e_preset"))v.preset=$("e_preset").value;
+  const pr=KPI_PRESETS[v.preset||"classic"]||KPI_PRESETS.classic;
+  if(pr.dataMode==="columns"){ if($("e_sql")&&!LIVE)v.sql=$("e_sql").value; const map={}; for(const s of pr.slots){ const el=$("e_slot_"+s.key); if(el&&el.value)map[s.key]=el.value; } if($("e_slot_"+(pr.slots[0]&&pr.slots[0].key)))v.slotMap=map; }
+  else { if($("e_sqlcy")&&!LIVE)v.sqlCY=$("e_sqlcy").value; if($("e_sqltgt")&&!LIVE)v.sqlTGT=$("e_sqltgt").value; } }
 function readHtml(v){ if($("e_sql")&&!LIVE)v.sql=$("e_sql").value; }
 async function readSlicer(v){ if($("e_sltable"))v.slTable=$("e_sltable").value; if($("e_slcol"))v.slColumn=$("e_slcol").value; if($("e_sllabel"))v.label=$("e_sllabel").value; if($("e_sldock"))v.dock=$("e_sldock").value;
   if($("e_sloptsql")){ const t=$("e_sloptsql").value.trim(); if(t)v.optSQL=t; else delete v.optSQL; }
@@ -3939,7 +3951,18 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
       <div><label>HTML (plantilla)</label><textarea id="e_html" style="min-height:160px">${esc(v.html||"")}</textarea></div>
       <div style="margin-top:8px"><button type="button" class="sm primary" onclick="htmlAnalyze()">🔎 Analizar HTML → ¿qué SQL necesito?</button><div id="html_contract" style="margin-top:6px"></div></div></div>`;
     sqlInner=`<div><label>SQL</label><textarea id="e_sql" style="min-height:240px">${esc(v.sql||"")}</textarea></div>`; }
-  else if(c==="kpi"){ sqlInner=`<div><label>SQL · valor</label><textarea id="e_sqlcy">${esc(v.sqlCY||"")}</textarea></div><div style="margin-top:6px"><label>SQL · target</label><textarea id="e_sqltgt" style="min-height:70px">${esc(v.sqlTGT||"")}</textarea></div>`; }
+  else if(c==="kpi"){ const pk=v.preset||"classic"; const pr=KPI_PRESETS[pk]||KPI_PRESETS.classic;
+    const psel=`<div><label>Modelo (preset)</label><select id="e_preset">${Object.entries(KPI_PRESETS).map(([k,p])=>`<option value="${k}" ${pk===k?"selected":""}>${esc(p.name||k)}</option>`).join("")}</select></div>`;
+    if(pr.dataMode==="columns"){
+      const cols=[...new Set([..._kpiCols,...Object.values(v.slotMap||{})].filter(Boolean))];
+      const opt=sel=>`<option value="">— sin asignar —</option>`+cols.map(c=>`<option value="${esc(c)}" ${sel===c?"selected":""}>${esc(c)}</option>`).join("");
+      const slotsUI=pr.slots.map(s=>`<div class="row" style="align-items:center;gap:10px"><div style="width:150px;font-size:12.5px">${esc(s.label)}<div style="color:var(--muted);font-size:11px">${esc(s.type)}</div></div><span style="color:var(--muted)">←</span><div style="flex:1"><select id="e_slot_${s.key}">${opt((v.slotMap||{})[s.key])}</select></div></div>`).join("");
+      sqlInner=`${psel}<div style="margin-top:8px"><label>SQL (una · devuelve las columnas que uses)</label><textarea id="e_sql" style="min-height:120px">${esc(v.sql||"")}</textarea></div>
+        <div style="margin:8px 0"><button type="button" class="sm primary" onclick="kpiReadCols()">🔎 Leer columnas de la SQL</button> <span class="hint" id="e_kcolinfo">${cols.length?cols.length+" columna(s): "+cols.join(", "):"pulsa para leer las columnas"}</span></div>
+        <div class="sec"><div class="sech">Mapeo de columnas → slots</div><div style="padding-top:6px">${slotsUI}</div></div>`;
+    } else {
+      sqlInner=`${psel}<div style="margin-top:8px"><label>SQL · valor</label><textarea id="e_sqlcy">${esc(v.sqlCY||"")}</textarea></div><div style="margin-top:6px"><label>SQL · target</label><textarea id="e_sqltgt" style="min-height:70px">${esc(v.sqlTGT||"")}</textarea></div>`;
+    } }
   else if(c==="sql"){ const groups=CP().visuals.filter(x=>x.type==="metricgroup");
     const gsel=`<div><label>Grupo de métrica (opcional)</label><select id="e_group"><option value="">(ninguno — una sola SQL)</option>${groups.map(g=>`<option value="${g.id}" ${v.group===g.id?"selected":""}>${esc(g.label||g.id)}</option>`).join("")}</select></div>`;
     let nav="",cur=v.sql||"";
@@ -3960,7 +3983,7 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
 /* ── Editor a pantalla completa con vista previa en vivo ── */
 let EDIT_ID=null,_editIdx=-1,_editBackup=null,LIVE=false,_liveT=null,_editMetricId=null,_editIsNew=false;
 window.editVisual=(id,isNew)=>{ const i=CP().visuals.findIndex(x=>x.id===id); if(i<0)return; const v=CP().visuals[i];
-  EDIT_ID=id; _editIdx=i; _editBackup=JSON.stringify(v); _editMetricId=null; _editIsNew=!!isNew;
+  EDIT_ID=id; _editIdx=i; _editBackup=JSON.stringify(v); _editMetricId=null; _editIsNew=!!isNew; _kpiCols=[];
   $("fs_title").textContent="Editar · "+(v.title||id)+"  ·  "+v.type;
   const noLeft=v.type==="text"; $("fs_left").style.display=noLeft?"none":""; $("fs_resize").style.display=noLeft?"none":""; applyFsWidth(noLeft); attachFsResize();
   attachFsEditor(v,id); $("fsedit").classList.add("open"); fsPreview(); };
@@ -3979,10 +4002,14 @@ function commitSQLText(v,txt){ if(v.group&&_editMetricId){ (v.metricSQL=v.metric
 window.mgBind=()=>{ const v=CP().visuals[_editIdx]; if(!v)return; v.group=$("e_group").value||undefined; if(v.group&&!v.metricSQL)v.metricSQL={}; _editMetricId=null; attachFsEditor(v,v.id); fsPreview(); };
 window.mgEditChip=cid=>{ const v=CP().visuals[_editIdx]; const g=metricGroupOf(v); if(!g||!(g.chips||[]).some(c=>c.id===cid))return;
   if($("e_sql"))commitSQLText(v,$("e_sql").value); _editMetricId=cid; attachFsEditor(v,v.id); fsPreview(); };
-function wireLive(){ const pane=$("fs_right"); const h=e=>{ const t=e.target; if(!t)return; if(t.id==="e_group"){ mgBind(); return; } if(/^(e_sql|e_sqlcy|e_sqltgt|e_json)$/.test(t.id))return; if(!t.id && !t.closest("#colgrid,#mgchiprows,#mfmtgrid,#e_fmtbox,#axgrid,#totgrid_rows,#totgrid_cols"))return;
+function wireLive(){ const pane=$("fs_right"); const h=e=>{ const t=e.target; if(!t)return; if(t.id==="e_group"){ mgBind(); return; } if(t.id==="e_preset"){ kpiSetPreset(); return; } if(/^(e_sql|e_sqlcy|e_sqltgt|e_json)$/.test(t.id))return; if(!t.id && !t.closest("#colgrid,#mgchiprows,#mfmtgrid,#e_fmtbox,#axgrid,#totgrid_rows,#totgrid_cols"))return;
     clearTimeout(_liveT); _liveT=setTimeout(async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; LIVE=true; try{ await readEditor(v); }catch(err){} LIVE=false; await fsPreview(); }, 70); };
   pane.oninput=h; pane.onchange=h; }
 window.fsRunSQL=async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; if($("e_sql"))commitSQLText(v,$("e_sql").value); if($("e_sqlcy"))v.sqlCY=$("e_sqlcy").value; if($("e_sqltgt"))v.sqlTGT=$("e_sqltgt").value; if($("e_html"))v.html=$("e_html").value; await fsPreview(); };
+window.kpiSetPreset=()=>{ const v=CP().visuals[_editIdx]; if(!v)return; if($("e_preset"))v.preset=$("e_preset").value; _kpiCols=[]; attachFsEditor(v,v.id); fsPreview(); };
+window.kpiReadCols=async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; if($("e_sql"))v.sql=$("e_sql").value;
+  try{ const rows=await q(applyWhere(v.sql,null,v)); _kpiCols=rows.length?Object.keys(rows[0]):[]; }catch(e){ _kpiCols=[]; const inf=$("e_kcolinfo"); if(inf)inf.textContent="error en la SQL: "+e.message; return; }
+  attachFsEditor(v,v.id); fsPreview(); };
 async function fsPreview(){ const v=CP().visuals[_editIdx]; if(!v)return; if(v.type==="text")return; const def=VIS[v.type]||{}; const host=$("fs_preview");
   if(charts["__pv"]){try{charts["__pv"].dispose()}catch(e){} delete charts["__pv"];}
   const bare=['kpi','html','slicer','text','metricgroup','resultfilter'].includes(v.type);
@@ -3999,7 +4026,7 @@ async function fsPreview(){ const v=CP().visuals[_editIdx]; if(!v)return; if(v.t
 /* Visor de la tabla resultante (la query final, en vivo) — cuadrante inferior izquierdo del editor */
 async function renderResultGrid(pv){ const host=$("fs_result"); if(!host)return;
   let sql=null;
-  if(pv.type==="kpi") sql=pv.sqlCY?applyWhere(pv.sqlCY,2026,pv):null;
+  if(pv.type==="kpi") sql=pv.sql?applyWhere(pv.sql,null,pv):(pv.sqlCY?applyWhere(pv.sqlCY,2026,pv):null);
   else if(pv.sql) sql=applyRF(applyWhere(pv.sql,null,pv),pv);
   if(!sql){ host.innerHTML='<div class="rinfo">Este visual no tiene SQL.</div>'; return; }
   try{ const rows=await q(sql); const cols=rows.length?Object.keys(rows[0]):[];
