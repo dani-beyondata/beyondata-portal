@@ -176,6 +176,12 @@
   .sli-box.radio{border-radius:50%}
   .sli-row.on .sli-box{background:var(--teal);border-color:var(--teal)}
   .sli-row .plc{margin-left:auto;flex:none}
+  .sldd{position:relative}
+  .sldd-btn{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 10px;border:1px solid var(--border);border-radius:9px;background:#fff;cursor:pointer;font-size:12.5px;color:var(--ink)}
+  .sldd-sum{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sldd-car{flex:none;color:var(--muted);transition:transform .15s}
+  .sldd.open .sldd-car{transform:rotate(180deg)}
+  .sldd-pop{margin-top:5px;border:1px solid var(--border);border-radius:9px;background:#fff;box-shadow:0 6px 20px rgba(20,40,70,.12);padding:6px;max-height:220px;overflow:auto}
   .wy-tb{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px;border:1px solid var(--border);border-bottom:none;border-radius:8px 8px 0 0;background:#f6f8f8}
   .wy-tb button{padding:3px 8px;min-width:28px;font-size:13px;line-height:1;background:#fff}
   .wy-tb select{padding:3px 6px;font-size:12px;border:1px solid var(--border);border-radius:6px;background:#fff}
@@ -1873,7 +1879,7 @@ async function slicerOpts(v){ const mode=slicerMode(v);
   return []; }
 async function buildSlicerOpts(){ SLOPTS={}; for(const v of DASH.pages.flatMap(p=>p.visuals).filter(x=>x.type==="slicer")){ SLOPTS[v.id]=await slicerOpts(v);
   if(v.slDefault&&v.slDefault.length&&!FILTERS[v.id]) FILTERS[v.id]={kind:"in",table:v.slTable,column:v.slColumn,values:v.slDefault.slice(),label:v.label,src:"slicer"}; } }
-let SLSEARCH={}, _slT=null;
+let SLSEARCH={}, SLOPEN={}, _slT=null;
 const RELOPTS=[{id:"ytd",label:"YTD"},{id:"mtd",label:"Este mes"},{id:"last7",label:"Últimos 7"},{id:"last30",label:"Últimos 30"},{id:"year",label:"Este año"}];
 function renderSlicer(v){ const el=$("body_"+v.id); if(!el)return; const inPanel=(v.dock||"panel")==="panel"; const mode=slicerMode(v);
   let inner; if(mode==="daterange")inner=slDateUI(v); else if(mode==="numrange")inner=slNumUI(v); else if(mode==="relative")inner=slRelUI(v); else inner=slListUI(v,mode);
@@ -1881,11 +1887,14 @@ function renderSlicer(v){ const el=$("body_"+v.id); if(!el)return; const inPanel
 function slListUI(v,mode){ const f=FILTERS[v.id]; const cur=(f&&f.kind!=="range"&&f.kind!=="rel"&&f.values)||[]; const opts=SLOPTS[v.id]||[];
   const srch=mode==="search"?`<input class="sl-search" placeholder="buscar…" oninput="slSearch('${v.id}',this.value)" value="${esc(SLSEARCH[v.id]||"")}">`:"";
   const qq=(SLSEARCH[v.id]||"").toLowerCase(); const shown=qq?opts.filter(o=>String(o.label).toLowerCase().includes(qq)):opts;
-  const shape=v.slShape||"pills"; const single=v.selMode==="single";
-  if(shape==="list"){ const it=single?"radio":"check";
-    const allRow=`<div class="sli-row all ${cur.length===0?'on':''}" onclick="slAll('${v.id}')"><span class="sli-box ${it}">${cur.length===0?(single?"●":"✓"):""}</span><span class="sli-lb">Todos</span></div>`;
-    const rows=shown.map(o=>{ const i=opts.indexOf(o); const on=cur.includes(o.value); const cnt=(v.showCounts&&o.count!=null)?`<span class="plc">${o.count}</span>`:""; return `<div class="sli-row ${on?'on':''}" onclick="slTog('${v.id}',${i})"><span class="sli-box ${it}">${on?(single?"●":"✓"):""}</span><span class="sli-lb">${esc(o.label)}</span>${cnt}</div>`; }).join("");
-    return `${srch}<div class="sllist">${allRow}${rows}</div>`; }
+  const shape=v.slShape||"pills"; const single=v.selMode==="single"; const it=single?"radio":"check";
+  const listRows=withAll=>{ const allRow=withAll?`<div class="sli-row all ${cur.length===0?'on':''}" onclick="slAll('${v.id}')"><span class="sli-box ${it}">${cur.length===0?(single?"●":"✓"):""}</span><span class="sli-lb">Todos</span></div>`:"";
+    return allRow+shown.map(o=>{ const i=opts.indexOf(o); const on=cur.includes(o.value); const cnt=(v.showCounts&&o.count!=null)?`<span class="plc">${o.count}</span>`:""; return `<div class="sli-row ${on?'on':''}" onclick="slTog('${v.id}',${i})"><span class="sli-box ${it}">${on?(single?"●":"✓"):""}</span><span class="sli-lb">${esc(o.label)}</span>${cnt}</div>`; }).join(""); };
+  if(shape==="dropdown"){ const open=!!SLOPEN[v.id];
+    let summary; if(cur.length===0)summary="Todos"; else { const labs=cur.map(val=>{const o=opts.find(o=>o.value===val);return o?String(o.label):String(val);}); summary=labs.length<=2?labs.join(", "):`${labs.length} seleccionados`; }
+    const pop=open?`<div class="sldd-pop">${srch}<div class="sllist">${listRows(true)}</div></div>`:"";
+    return `<div class="sldd${open?' open':''}"><div class="sldd-btn" onclick="slDD('${v.id}')"><span class="sldd-sum">${esc(summary)}</span><span class="sldd-car">▾</span></div>${pop}</div>`; }
+  if(shape==="list"){ return `${srch}<div class="sllist">${listRows(true)}</div>`; }
   const allBtn=`<span class="pill all ${cur.length===0?'on':''}" onclick="slAll('${v.id}')">Todos</span>`;
   const pills=shown.map(o=>{ const i=opts.indexOf(o); const on=cur.includes(o.value); const cnt=(v.showCounts&&o.count!=null)?` <span class="plc">${o.count}</span>`:""; return `<span class="pill ${on?'on':''}" onclick="slTog('${v.id}',${i})">${esc(o.label)}${cnt}</span>`; }).join("");
   return `${srch}<div class="pills">${allBtn}${pills}</div>`; }
@@ -2063,6 +2072,7 @@ window.slTog=(id,i)=>{ const v=CP().visuals.find(x=>x.id===id); const opt=(SLOPT
   if(cur.length)FILTERS[id]={kind:"in",table:v.slTable,column:v.slColumn,values:cur,label:v.label,src:"slicer"}; else delete FILTERS[id];
   renderSlicer(v); if((v.dock||"panel")==="panel")paintPanel(); refreshAfterFilter([v.slTable]); };
 window.slAll=id=>{ const v=CP().visuals.find(x=>x.id===id); delete FILTERS[id]; renderSlicer(v); if((v.dock||"panel")==="panel")paintPanel(); refreshAfterFilter([v.slTable]); };
+window.slDD=id=>{ SLOPEN[id]=!SLOPEN[id]; const v=CP().visuals.find(x=>x.id===id); renderSlicer(v); };
 window.slRange=(id,which,val,dt)=>{ const v=CP().visuals.find(x=>x.id===id); let f=FILTERS[id]; if(!f||f.kind!=="range")f={kind:"range",table:v.slTable,column:v.slColumn,dt:!!dt,label:v.label,src:"slicer"};
   f.dt=!!dt; f[which]= dt?(val||null) : (val===""?null:Number(val));
   if(!dt&&f.min!=null&&f.max!=null&&Number(f.min)>Number(f.max)){ const t=f.min; f.min=f.max; f.max=t; }
@@ -3836,7 +3846,7 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
     <div><label>Etiqueta</label><input id="e_sllabel" type="text" value="${esc(v.label||"")}"></div>
     <div style="margin-top:6px"><label>Query de opciones (opcional)</label><textarea id="e_sloptsql" class="fxjson" style="min-height:52px;width:100%" placeholder="SELECT property_name AS val FROM properties WHERE company_id='…' ORDER BY property_name">${esc(v.optSQL||"")}</textarea><div class="hint">Si la rellenas, las opciones del filtro salen de esta query (devuelve <code>val</code> y opcional <code>label</code>) en vez de la columna. Útil para acotar por company.</div></div>
     <div class="row" style="margin-top:6px"><div><label>Modo</label><select id="e_slmode">${slModeOpt("list","Lista")}${slModeOpt("search","Lista + buscador")}${slModeOpt("daterange","Rango de fechas")}${slModeOpt("relative","Fechas relativas")}${slModeOpt("numrange","Rango numérico")}</select></div><div><label>Selección</label><select id="e_slsel"><option value="multi" ${v.selMode!=="single"?"selected":""}>Múltiple</option><option value="single" ${v.selMode==="single"?"selected":""}>Única</option></select></div><div><label>Recuentos</label><label style="display:flex;align-items:center;gap:6px;height:32px"><input type="checkbox" id="e_slcounts" ${v.showCounts?"checked":""}> mostrar (n)</label></div></div>
-    <div class="row" style="margin-top:6px"><div><label>Orden (lista)</label><select id="e_slsort">${[["label_asc","A → Z"],["label_desc","Z → A"],["count_desc","Recuento ↓"],["count_asc","Recuento ↑"]].map(([val,lab])=>`<option value="${val}" ${(v.slSort||"label_asc")===val?"selected":""}>${lab}</option>`).join("")}</select></div><div><label>Forma (lista)</label><select id="e_slshape">${[["pills","Píldoras"],["list","Lista (check/radio)"]].map(([val,lab])=>`<option value="${val}" ${(v.slShape||"pills")===val?"selected":""}>${lab}</option>`).join("")}</select></div></div>
+    <div class="row" style="margin-top:6px"><div><label>Orden (lista)</label><select id="e_slsort">${[["label_asc","A → Z"],["label_desc","Z → A"],["count_desc","Recuento ↓"],["count_asc","Recuento ↑"]].map(([val,lab])=>`<option value="${val}" ${(v.slSort||"label_asc")===val?"selected":""}>${lab}</option>`).join("")}</select></div><div><label>Forma (lista)</label><select id="e_slshape">${[["pills","Píldoras"],["list","Lista (check/radio)"],["dropdown","Desplegable"]].map(([val,lab])=>`<option value="${val}" ${(v.slShape||"pills")===val?"selected":""}>${lab}</option>`).join("")}</select></div></div>
     <div><label>Selección por defecto (valores separados por coma)</label><input id="e_sldef" type="text" value="${esc((v.slDefault||[]).join(", "))}"></div>
     <div class="hint"><b>Rango de fechas</b> y <b>relativas</b> (YTD, últimos 7/30…) necesitan una columna de fecha (p.ej. <code>checkin_date</code>, <code>stay_date</code>). <b>Rango numérico</b>, una columna numérica (<code>production</code>, <code>booking_window</code>). Selección <b>única</b>, recuentos y buscador aplican al modo lista.</div>
     ${(()=>{ const aff=slicerAffects(v.slTable); return `<div class="${aff.length?"cte-note":"cte-warn"}" style="margin-top:7px">${aff.length?`Este slicer filtra <b>${aff.length}</b> visual(es) que usan <code>${esc(v.slTable||"")}</code>: ${aff.map(x=>esc(x.title||x.id)).join(", ")}.`:`⚠ Ningún visual de esta página usa <code>${esc(v.slTable||"")}</code>, así que este slicer <b>no filtra nada</b> todavía. Usa <code>FROM ${esc(v.slTable||"tabla")}</code> en algún visual.`}</div>`; })()}`:"";
