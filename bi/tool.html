@@ -193,6 +193,7 @@
   .wy-tb .wy-lbl{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:0 4px}
   .wy-tb .wy-c{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--ink);cursor:pointer;padding:0 4px;font-weight:600}
   .wy-tb .wy-c input[type=color]{width:20px;height:20px;padding:0;border:none;background:none;cursor:pointer}
+  .wy-tb .wy-url{min-width:0;width:128px;padding:3px 7px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:#fff}
   .wy-area{min-height:120px;max-height:340px;overflow:auto;border:1px solid var(--border);border-radius:0 0 8px 8px;padding:12px;background:#fff;font-family:'Segoe UI',Arial;line-height:1.4;font-size:14px}
   .wy-area:focus{outline:2px solid var(--teal);outline-offset:-2px}
   .tk-cm{color:#8aa0a0;font-style:italic}
@@ -676,6 +677,7 @@ function wyAfter(){ const w=$("e_wysiwyg"); if(!w)return; wySaveSel(); const v=C
   if($("e_html")){ $("e_html").value=prettyHTML(w.innerHTML); try{$("e_html").dispatchEvent(new Event("input"));}catch(e){} } fsPreview(); }
 window.wyInput=()=>{ wySaveSel(); const w=$("e_wysiwyg"); if(w&&$("e_html")){ $("e_html").value=prettyHTML(w.innerHTML); try{$("e_html").dispatchEvent(new Event("input"));}catch(e){} } };
 window.wyCmd=(cmd,val)=>{ wyRestore(); try{document.execCommand("styleWithCSS",false,true);}catch(e){} try{document.execCommand(cmd,false,val||null);}catch(e){} wyAfter(); };
+window.wyLink=()=>{ const i=document.getElementById("e_wylink"); const url=i&&i.value.trim(); if(!url)return; wyCmd("createLink",url); if(i)i.value=""; };
 window.wyColor=(kind,color)=>{ wyRestore(); try{document.execCommand("styleWithCSS",false,true);}catch(e){} try{document.execCommand(kind==="fore"?"foreColor":"hiliteColor",false,color);}catch(e){ try{document.execCommand("backColor",false,color);}catch(e2){} } wyAfter(); };
 window.wyFont=fam=>{ if(!fam)return; wyRestore(); try{document.execCommand("styleWithCSS",false,true);}catch(e){} try{document.execCommand("fontName",false,fam);}catch(e){} wyAfter(); };
 window.wySize=px=>{ if(!px)return; wyRestore(); const sel=getSelection(); if(sel&&sel.rangeCount&&!sel.getRangeAt(0).collapsed){ const r=sel.getRangeAt(0); const span=document.createElement("span"); span.style.fontSize=px+"px"; try{ span.appendChild(r.extractContents()); r.insertNode(span); const nr=document.createRange(); nr.selectNodeContents(span); sel.removeAllRanges(); sel.addRange(nr); _wyRange=nr.cloneRange(); }catch(e){} } wyAfter(); };
@@ -3892,6 +3894,13 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
       <label class="wy-c" title="Color de la letra seleccionada">Texto<input type="color" value="#1E3A5F" oninput="wyColor('fore',this.value)"></label>
       <label class="wy-c" title="Resaltado: fondo detrás de la letra seleccionada (como un rotulador)">Resalt.<input type="color" value="#fff59d" oninput="wyColor('back',this.value)"></label>
       <button type="button" title="Quitar el formato de la selección" onmousedown="return false" onclick="wyCmd('removeFormat')">⌫ formato</button>
+      <span class="wy-sep"></span>
+      <button type="button" title="Lista con viñetas" onmousedown="return false" onclick="wyCmd('insertUnorderedList')">• ≣</button>
+      <button type="button" title="Lista numerada" onmousedown="return false" onclick="wyCmd('insertOrderedList')">1. ≣</button>
+      <span class="wy-sep"></span>
+      <input type="text" id="e_wylink" class="wy-url" placeholder="https://… o #page" title="URL del enlace (selecciona el texto y pulsa 🔗)">
+      <button type="button" title="Enlazar la selección a la URL" onmousedown="return false" onclick="wyLink()">🔗</button>
+      <button type="button" title="Quitar el enlace de la selección" onmousedown="return false" onclick="wyCmd('unlink')">⛓︎✕</button>
     </div>
     <div class="wy-tb wy-tb2"><span class="wy-lbl">Insertar bloque:</span>
       <button type="button" title="Dos columnas: izquierda y derecha (separadas a los extremos)" onmousedown="return false" onclick="wyInsertSnippet('lr')">⇆ Izquierda · Derecha</button>
