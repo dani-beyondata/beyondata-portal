@@ -2479,18 +2479,26 @@ function kpiTokens(v){ return KPI_THEMES[v.theme||"default"]||KPI_THEMES.default
 async function kpiFetchRow(v){ try{ const rows=await q(applyWhere(v.sql,null,v)); return rows[0]||{}; }catch(e){ return {}; } }
 function kpiBindSlots(preset,row,v){ const out={}; const map=v.slotMap||{}; for(const s of preset.slots){ const col=map[s.key]; out[s.key]= col!=null ? (row[col]??null) : null; } return out; }
 async function kpiResolve(v,preset){ if(preset.resolveData) return await preset.resolveData(v); const row=await kpiFetchRow(v); return kpiBindSlots(preset,row,v); }
+// Formatos por-slot (A): "" = texto literal; el resto son claves de FMT_PRESETS
+const KPI_FMTS=[["","Texto"],["money","Moneda €"],["keur","k€"],["meur","M€"],["int","Entero"],["num","Número"],["dec","Decimal"],["pct1","% (1 dec)"],["pp","p.p."],["ratio","Ratio"]];
+function kfmt(val,f){ if(val==null||val==="")return ""; if(!f)return String(val); try{ const r=fmtValue(val,f); return r==="–"?String(val):r; }catch(e){ return String(val); } }
+function kpiSlotFmt(v,key,def){ return (v.slotFmt&&v.slotFmt[key]!=null)?v.slotFmt[key]:def; }
 const KPI_PRESETS={
-  classic:{ name:"KPI actual (3 elementos)", dataMode:"classic",
-    slots:[ {key:"value",label:"Valor",type:"number"}, {key:"compare",label:"LYTD (año anterior)",type:"number"}, {key:"target",label:"Objetivo",type:"number"}, {key:"fullyear",label:"Año completo",type:"number"} ],
-    async resolveData(v){ const CY=paramVal("$CY",2026), LY=paramVal("$LY",2025);
+  classic:{ name:"KPI actual (3 elementos)", dataMode:"columns",
+    slots:[ {key:"value",label:"Valor",type:"number",fmt:"money"}, {key:"compare",label:"LYTD (año anterior)",type:"number",fmt:"money"}, {key:"target",label:"Objetivo",type:"number",fmt:"money"}, {key:"fullyear",label:"Año completo",type:"number",fmt:"money"} ],
+    async resolveData(v){
+      if(v.sql&&String(v.sql).trim()){ const row=await kpiFetchRow(v); return kpiBindSlots(this,row,v); }
+      // legacy year-magic (tarjetas antiguas sin SQL de columnas)
+      const CY=paramVal("$CY",2026), LY=paramVal("$LY",2025);
       const value=(await q(applyWhere(v.sqlCY,CY,v)))[0]?.v??null; const compare=(await q(applyWhere(v.sqlCY,LY,v)))[0]?.v??null; const target=(await q(applyWhere(v.sqlTGT,CY,v)))[0]?.v??null;
       let fullyear=null; try{ fullyear=(await q(String(v.sqlCY).replaceAll("$YEAR",CY)))[0]?.v??null; }catch(e){}
       return {value,compare,target,fullyear}; },
-    render(v,data,tk){ return kpiHTML(computeKPI(v,data.value,data.compare,data.target,data.fullyear)); } },
+    render(v,data,tk){ const kind=(v.slotFmt&&v.slotFmt.value)||v.kind||"money"; const isPct=/^(pct|pp)/.test(kind);
+      return kpiHTML(computeKPI(Object.assign({},v,{kind,isPct}),data.value,data.compare,data.target,data.fullyear)); } },
   num:{ name:"Número + etiqueta", dataMode:"columns",
-    slots:[ {key:"value",label:"Valor",type:"number"}, {key:"label",label:"Etiqueta",type:"text"}, {key:"delta",label:"Variación (opcional)",type:"number"} ],
-    render(v,data,tk){ const kind=v.kind||"money";
-      const valTxt=(data.value==null)?"–":fmtValue(data.value,kind);
+    slots:[ {key:"value",label:"Valor",type:"number",fmt:"money"}, {key:"label",label:"Etiqueta",type:"text",fmt:""}, {key:"delta",label:"Variación (opcional)",type:"number",fmt:"pct1"} ],
+    render(v,data,tk){ const vf=kpiSlotFmt(v,"value","money");
+      const valTxt=(data.value==null)?"–":kfmt(data.value,vf);
       const lab=(data.label!=null&&data.label!=="")?String(data.label):(v.label||"");
       let dh=""; if(data.delta!=null){ const pos=(+data.delta)>=0; dh=`<span style="color:${pos?"var(--k-good,#56B14E)":"var(--k-bad,#A0453D)"};font-weight:700;margin-left:10px">${pos?"▲":"▼"} ${nf(Math.abs(+data.delta)*100,1)}%</span>`; }
       return `<div style="box-sizing:border-box;height:100%;display:flex;flex-direction:column;justify-content:center;padding:16px;border:2px solid var(--k-border,#d7dbe0);border-radius:16px;background:var(--k-bg,#fff);font-family:var(--k-font,'Segoe UI',Arial,sans-serif)"><div style="display:flex;align-items:baseline"><span style="font-size:34px;font-weight:400;color:var(--k-ink,#1a1d24);line-height:1.02;letter-spacing:-.02em">${valTxt}</span>${dh}</div><div style="font-size:14px;font-weight:500;color:var(--k-mut,#8a8f98);margin-top:2px">${esc(lab)}</div></div>`; } },
@@ -3333,6 +3341,16 @@ const MENU_ICONS={
   calheat:'<rect x="8" y="15" width="5" height="5" rx="1"/><rect x="15" y="15" width="5" height="5" rx="1" fill="currentColor" fill-opacity=".3"/><rect x="22" y="15" width="5" height="5" rx="1" fill="currentColor" fill-opacity=".6"/><rect x="29" y="15" width="5" height="5" rx="1" fill="currentColor" fill-opacity=".2"/><rect x="36" y="15" width="5" height="5" rx="1"/><rect x="8" y="22" width="5" height="5" rx="1" fill="currentColor" fill-opacity=".4"/><rect x="15" y="22" width="5" height="5" rx="1"/><rect x="22" y="22" width="5" height="5" rx="1" fill="currentColor" fill-opacity=".25"/><rect x="29" y="22" width="5" height="5" rx="1" fill="currentColor" fill-opacity=".7"/><rect x="36" y="22" width="5" height="5" rx="1" fill="currentColor" fill-opacity=".2"/><rect x="8" y="29" width="5" height="5" rx="1" fill="currentColor" fill-opacity=".2"/><rect x="15" y="29" width="5" height="5" rx="1" fill="currentColor" fill-opacity=".5"/><rect x="22" y="29" width="5" height="5" rx="1"/><rect x="29" y="29" width="5" height="5" rx="1" fill="currentColor" fill-opacity=".3"/><rect x="36" y="29" width="5" height="5" rx="1" fill="currentColor" fill-opacity=".45"/>'
 };
 const MENU_ICO=t=>`<svg class="addico" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MENU_ICONS[t]||""}</svg>`;
+// Iconos de presets de KPI (C) — mismo viewBox 48×48 que MENU_ICONS
+const KPI_PRESET_ICONS={
+  classic:'<rect x="7" y="9" width="34" height="30" rx="3"/><rect x="7" y="9" width="5" height="30" rx="2" fill="currentColor" fill-opacity=".3" stroke="none"/><line x1="17" y1="19" x2="35" y2="19" stroke-width="3.4"/><line x1="17" y1="27" x2="31" y2="27"/><rect x="17" y="32" width="22" height="4" rx="2" fill="currentColor" fill-opacity=".16" stroke="none"/>',
+  num:'<text x="23" y="29" font-size="19" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="Arial,sans-serif">123</text><line x1="14" y1="37" x2="34" y2="37"/>'
+};
+const KPI_PRESET_ICO=(k,sz=26)=>`<svg viewBox="0 0 48 48" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${KPI_PRESET_ICONS[k]||""}</svg>`;
+// SQL de arranque por preset (classic ya vive en VIS.kpi.defaults)
+const KPI_PRESET_STARTERS={
+  num:{ sql:"SELECT\n   CAST(COUNT(DISTINCT reservation_uid) AS INTEGER) AS valor\n , 'Reservas' AS etiqueta\nFROM reservations\nWHERE 1=1\n  AND EXTRACT(YEAR FROM date_check_in) = $CY", slotMap:{value:"valor",label:"etiqueta"}, slotFmt:{value:"int",label:"",delta:"pct1"} }
+};
 const ADD_CSS=`<style>
   #d_body .addsec{margin-top:14px}
   #d_body .addlbl{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:#0A4A43;margin-bottom:8px}
@@ -3349,7 +3367,7 @@ const ADD_CSS=`<style>
 </style>`;
 window.addMenu=()=>{
   const tile=(t,onclick,label,tip)=>`<div class="addtile"${tip?` data-tip="${tip}"`:""} onclick="${onclick}">${MENU_ICO(t)}<div class="nm">${label}</div></div>`;
-  const sections=MENU_GROUPS.map(([g,types])=>{ const tiles=types.filter(t=>VIS[t]&&VIS[t].menu).map(t=>tile(t,`addVisual('${t}')`,MENU_SHORT[t]||t,MENU_TIPS[t]||"")).join(""); return tiles?`<div class="addsec"><div class="addlbl">${g}</div><div class="addgrid">${tiles}</div></div>`:""; }).join("");
+  const sections=MENU_GROUPS.map(([g,types])=>{ const tiles=types.filter(t=>VIS[t]&&VIS[t].menu).map(t=>tile(t,t==="kpi"?"kpiPresetPicker()":`addVisual('${t}')`,MENU_SHORT[t]||t,MENU_TIPS[t]||"")).join(""); return tiles?`<div class="addsec"><div class="addlbl">${g}</div><div class="addgrid">${tiles}</div></div>`:""; }).join("");
   const filtros=`<div class="addsec"><div class="addlbl">Filtros</div><div class="addgrid">${tile("slicer","newFilter()","Slicer",MENU_TIPS.slicer)}${tile("parameter","newParam()","Parámetro",MENU_TIPS.parameter)}</div></div>`;
   const paginas=`<div class="addsec"><div class="addlbl">Páginas (réplica PBI)</div><div style="display:flex;flex-direction:column;gap:6px"><button class="primary" style="width:100%" onclick="buildExecSummary()">📋 Executive Summary</button><button class="primary" style="width:100%" onclick="buildVentas()">📅 Análisis Ventas · Calendar</button></div></div>`;
   openDrawer("Añadir al lienzo",ADD_CSS+`<div class="hint">Elige qué añadir. Aparecerá arriba del lienzo; luego lo arrastras. Pasa el cursor para ver qué datos espera cada uno.</div>`+sections+filtros+paginas); };
@@ -3363,9 +3381,13 @@ window.newFilter=()=>{ openDrawer("Nuevo filtro",`<div class="hint">Crea un filt
 window.fillCols=()=>{ const t=$("as_table").value; $("as_col").innerHTML=(tableCols[t]||[]).map(c=>`<option>${c}</option>`).join(""); };
 function addAt(){ let bottom=12; CP().visuals.forEach(v=>{ if(v.dock==="panel")return; bottom=Math.max(bottom,(v.y||0)+(v.h||0)); }); return {x:16,y:bottom+GRIDSZ}; }
 function scrollToVisual(id){ const stage=$("stage"),wrap=$("canvaswrap"); if(!stage||!wrap)return; const card=stage.querySelector('.gcard[data-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]'); if(!card)return; const cr=card.getBoundingClientRect(),wr=wrap.getBoundingClientRect(); if(cr.top<wr.top+8||cr.bottom>wr.bottom){ wrap.scrollTo({top:wrap.scrollTop+(cr.top-wr.top)-40,behavior:"smooth"}); } }
-window.addVisual=(type="bar")=>{ const def=VIS[type]; if(!def||!def.defaults)return; const id="v"+Date.now().toString(36); const p=addAt();
+window.addVisual=(type="bar",preset)=>{ const def=VIS[type]; if(!def||!def.defaults)return; const id="v"+Date.now().toString(36); const p=addAt();
   const base={id,x:p.x,y:p.y,w:620,h:300,title:"Nuevo "+type}; Object.assign(base,def.defaults(type));
+  if(type==="kpi"&&preset){ base.preset=preset; const st=KPI_PRESET_STARTERS[preset]; if(st){ delete base.sqlCY; delete base.sqlTGT; base.sql=st.sql; base.slotMap=Object.assign({},st.slotMap); base.slotFmt=Object.assign({},st.slotFmt); } }
   CP().visuals.push(base); saveDash(); layoutStage(); refreshAll(); closeDrawer(); if(type!=="text")editVisual(id,true); else scrollToVisual(id); };
+// C · galería de iconos de presets al pulsar "Añadir KPI"
+window.kpiPresetPicker=()=>{ const tiles=Object.entries(KPI_PRESETS).map(([k,p])=>`<div class="addtile" data-tip="${esc(p.name||k)}" onclick="addVisual('kpi','${k}')">${KPI_PRESET_ICO(k,21)}<div class="nm">${esc(p.name||k)}</div></div>`).join("");
+  openDrawer("Elige un tipo de KPI",ADD_CSS+`<div class="hint">Cada modelo define unos <b>slots</b>. Luego mapeas las columnas de tu SQL a cada slot y eliges su formato.</div><div class="addsec"><div class="addgrid">${tiles}</div></div>`); };
 window.addSlicer=async()=>{ const slTable=$("as_table").value,slColumn=$("as_col").value,label=$("as_label").value.trim()||slColumn,dock=$("as_dock").value; const optSQL=($("as_optsql")?$("as_optsql").value.trim():"")||undefined; const p=addAt();
   const id="sl_"+Date.now().toString(36); const slKind=(slColumn==="m"&&slTable==="reservations")?"month":"distinct"; const v={id,type:"slicer",dock,x:16,y:p.y+8,w:360,h:90,slTable,slColumn,label,slKind}; if(optSQL)v.optSQL=optSQL; CP().visuals.push(v); saveDash();
   try{ SLOPTS[id]=await slicerOpts(v); }catch(e){ SLOPTS[id]=[]; }
@@ -3427,7 +3449,7 @@ function fmtPie(v){ const donut=v.type==="donut"; const pal=v.palette||(v.blue?"
     <div class="row"><div><label>Porción / numerador <span class="hint">(porción o top1)</span></label><input id="e_centerref" type="text" value="${esc(v.centerRef||"")}" placeholder="p.ej. Doble"></div><div><label>Dividir entre <span class="hint">(ratio)</span></label><input id="e_centerratioto" type="text" value="${esc(v.centerRatioTo||"")}" placeholder="total / top2 / porción"></div></div>
     <div class="row"><div><label>Columna <span class="hint">(otra columna del SQL)</span></label><input id="e_centercol" type="text" value="${esc(v.centerCol||"")}" placeholder="p.ej. occ"></div><div><label>Agregado col</label><select id="e_centercolagg">${[["sum","suma"],["avg","media"],["max","máx"],["min","mín"]].map(([k,t])=>`<option value="${k}" ${(v.centerColAgg||"sum")===k?"selected":""}>${t}</option>`).join("")}</select></div></div>
     <div class="row"><div><label>Valor propio <span class="hint">(métrica = valor propio)</span></label><input id="e_centerval" type="text" value="${esc(v.centerValue!=null?v.centerValue:"")}" placeholder="p.ej. 12,4 M€"></div><div><label>Texto bajo el centro</label><input id="e_ctext" type="text" value="${esc(v.centerText||"Total")}"></div></div></div>`:""); }
-function fmtKpi(v){ return `<div class="row"><div><label>Etiqueta</label><input id="e_label" type="text" value="${esc(v.label||"")}"></div><div><label>Formato</label><select id="e_kind">${["money","int","pct","ratio"].map(k=>`<option ${v.kind===k?"selected":""}>${k}</option>`).join("")}</select></div><div><label>%</label><select id="e_pct"><option value="0" ${!v.isPct?"selected":""}>no</option><option value="1" ${v.isPct?"selected":""}>sí</option></select></div></div>`; }
+function fmtKpi(v){ return `<div class="row"><div style="flex:1"><label>Etiqueta de la tarjeta</label><input id="e_label" type="text" value="${esc(v.label||"")}"></div></div><div class="hint">El formato de cada dato se elige en la cuadrícula de slots, abajo.</div>`; }
 function fmtMap(v){ return `<div class="row"><div><label>Gradiente (color por valor)</label><select id="e_cs"><option value="" ${!v.colorScale?"selected":""}>teal</option>${Object.keys(SCALES).map(k=>`<option value="${k}" ${v.colorScale===k?"selected":""}>${k}</option>`).join("")}</select></div><div><label>Formato nº</label><div id="e_fmtbox">${fmtComposerHTML(v.fmt)}</div></div></div>
     <div class="row"><div><label>Leyenda (visualMap)</label><select id="e_legend"><option value="1" ${v.legend!==false?"selected":""}>sí</option><option value="0" ${v.legend===false?"selected":""}>no</option></select></div><div><label>Tipo de leyenda</label><select id="e_vmtype"><option value="continuous" ${v.vmType!=="piecewise"?"selected":""}>continua (gradiente)</option><option value="piecewise" ${v.vmType==="piecewise"?"selected":""}>por tramos</option></select></div></div>
     <div class="row"><div><label>Zoom/arrastre (roam)</label><select id="e_roam"><option value="1" ${v.roam!==false?"selected":""}>sí</option><option value="0" ${v.roam===false?"selected":""}>no</option></select></div><div><label>Nombres de país</label><select id="e_maplabels"><option value="0" ${!v.mapLabels?"selected":""}>no</option><option value="1" ${v.mapLabels?"selected":""}>sí</option></select></div></div>
@@ -3761,10 +3783,12 @@ function readMatrix(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=
   readPaint(v);   // C4: pintado manual
   readBorders(v);   // C5: cuadrícula
   if(document.querySelector(".fxlist"))readFx(v); }
-function readKpi(v){ v.label=$("e_label")?.value||v.title; v.kind=$("e_kind")?.value||"money"; v.isPct=$("e_pct")?.value==="1";
+function readKpi(v){ v.label=$("e_label")?.value||v.title; if($("e_kind"))v.kind=$("e_kind").value; if($("e_pct"))v.isPct=$("e_pct").value==="1";
   if($("e_preset"))v.preset=$("e_preset").value;
   const pr=KPI_PRESETS[v.preset||"classic"]||KPI_PRESETS.classic;
-  if(pr.dataMode==="columns"){ if($("e_sql")&&!LIVE)v.sql=$("e_sql").value; const map={}; for(const s of pr.slots){ const el=$("e_slot_"+s.key); if(el&&el.value)map[s.key]=el.value; } if($("e_slot_"+(pr.slots[0]&&pr.slots[0].key)))v.slotMap=map; }
+  if(pr.dataMode==="columns"){ if($("e_sql")&&!LIVE)v.sql=$("e_sql").value;
+    const map={}; for(const s of pr.slots){ const el=$("e_slot_"+s.key); if(el&&el.value)map[s.key]=el.value; } if($("e_slot_"+(pr.slots[0]&&pr.slots[0].key)))v.slotMap=map;
+    const fmt={}; for(const s of pr.slots){ const fe=$("e_slotfmt_"+s.key); if(fe)fmt[s.key]=fe.value; } if($("e_slotfmt_"+(pr.slots[0]&&pr.slots[0].key)))v.slotFmt=fmt; }
   else { if($("e_sqlcy")&&!LIVE)v.sqlCY=$("e_sqlcy").value; if($("e_sqltgt")&&!LIVE)v.sqlTGT=$("e_sqltgt").value; } }
 function readHtml(v){ if($("e_sql")&&!LIVE)v.sql=$("e_sql").value; }
 async function readSlicer(v){ if($("e_sltable"))v.slTable=$("e_sltable").value; if($("e_slcol"))v.slColumn=$("e_slcol").value; if($("e_sllabel"))v.label=$("e_sllabel").value; if($("e_sldock"))v.dock=$("e_sldock").value;
@@ -3880,7 +3904,10 @@ const VIS={
   pareto:{engine:"echarts",menu:true,needsRows:true,effects:true,content:"sql",title:"full",shape:"<code>k</code>,<code>v</code>.",render:renderPareto,formato:fmtPareto,read:readGraphic,defaults:()=>({type:"pareto",w:620,h:360,title:"Pareto por canal",sql:SQL_PARETO,fmt:"money"})},
   scatter:{engine:"echarts",menu:true,needsRows:true,effects:true,content:"sql",title:"full",shape:"<code>x</code>,<code>y</code> (+<code>z</code>,<code>k</code>).",render:renderScatter,formato:fmtScatter,read:readGraphic,defaults:()=>({type:"scatter",w:620,h:380,title:"ADB vs Bednights por país",xName:"ADB (€)",yName:"Bednights",xFmt:"money",yFmt:"int",zName:"Producción",fmt:"money",sql:SQL_SCATTER})},
   calheat:{engine:"echarts",menu:true,needsRows:true,effects:true,content:"sql",title:"full",shape:"<code>d</code>,<code>v</code>.",render:renderCalheat,formato:fmtCalheat,read:readGraphic,defaults:()=>({type:"calheat",w:1256,h:260,title:"Bednights por día",fmt:"int",colorScale:"teal",sql:SQL_CALHEAT})},
-  kpi:   {engine:"html",menu:true,needsRows:false,effects:false,content:"kpi",title:"only",shape:"1 fila, <code>v</code>.",render:renderKPI,formato:fmtKpi,read:readKpi,defaults:()=>({type:"kpi",h:176,w:300,kind:"money",isPct:false,label:"Producción",title:"Producción",preset:"classic",sqlCY:"SELECT CAST(SUM(price) AS DOUBLE PRECISION) AS v\nFROM nights\nWHERE 1=1\n  AND EXTRACT(YEAR FROM stay_date) = $YEAR",sqlTGT:"SELECT CAST(2500000 AS DOUBLE PRECISION) AS v"})},
+  kpi:   {engine:"html",menu:true,needsRows:false,effects:false,content:"kpi",title:"only",shape:"1 fila · columnas → slots.",render:renderKPI,formato:fmtKpi,read:readKpi,defaults:()=>({type:"kpi",h:176,w:300,label:"Producción",title:"Producción",preset:"classic",
+    sql:"SELECT\n   CAST(SUM(price) FILTER (WHERE EXTRACT(YEAR FROM stay_date) = $CY) AS DOUBLE PRECISION) AS valor\n , CAST(SUM(price) FILTER (WHERE EXTRACT(YEAR FROM stay_date) = $LY) AS DOUBLE PRECISION) AS lytd\n , CAST(2500000 AS DOUBLE PRECISION) AS objetivo\n , CAST(SUM(price) FILTER (WHERE EXTRACT(YEAR FROM stay_date) = $CY) AS DOUBLE PRECISION) AS anio_completo\nFROM nights\nWHERE 1=1",
+    slotMap:{value:"valor",compare:"lytd",target:"objetivo",fullyear:"anio_completo"},
+    slotFmt:{value:"money",compare:"money",target:"money",fullyear:"money"}})},
   html:  {engine:"html",menu:true,needsRows:false,effects:false,content:"html",title:"only",shape:"1 fila; [[col]].",render:renderHTML,formato:null,read:readHtml,defaults:()=>({type:"html",h:176,w:300,html:HTML_TPL,sql:SQL.htmlKpi})},
   text:  {engine:"html",menu:true,needsRows:false,effects:false,content:"text",title:"only",shape:"HTML.",render:renderText,formato:null,read:null,defaults:()=>({type:"text",h:60,w:600,html:"<b>Texto</b> — edita aquí."})},
   metricgroup:{engine:"html",menu:true,needsRows:false,effects:false,content:null,title:"none",shape:"",render:renderMetricGroup,formato:fmtMetricGroup,read:readMetricGroup,defaults:()=>({type:"metricgroup",w:620,h:90,label:"Métrica",selected:"m1",chips:[{id:"m1",label:"Reservas"},{id:"m2",label:"Noches"}],targets:[]})},
@@ -3952,14 +3979,16 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
       <div style="margin-top:8px"><button type="button" class="sm primary" onclick="htmlAnalyze()">🔎 Analizar HTML → ¿qué SQL necesito?</button><div id="html_contract" style="margin-top:6px"></div></div></div>`;
     sqlInner=`<div><label>SQL</label><textarea id="e_sql" style="min-height:240px">${esc(v.sql||"")}</textarea></div>`; }
   else if(c==="kpi"){ const pk=v.preset||"classic"; const pr=KPI_PRESETS[pk]||KPI_PRESETS.classic;
-    const psel=`<div><label>Modelo (preset)</label><select id="e_preset">${Object.entries(KPI_PRESETS).map(([k,p])=>`<option value="${k}" ${pk===k?"selected":""}>${esc(p.name||k)}</option>`).join("")}</select></div>`;
+    const pbtn=(k,p)=>`<div onclick="kpiSetPreset('${k}')" style="flex:1;min-width:88px;cursor:pointer;border:2px solid ${pk===k?"#12776b":"var(--border)"};background:${pk===k?"#e7f4f1":"#fff"};border-radius:10px;padding:9px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;color:${pk===k?"#0d5a50":"var(--teal-d)"}">${KPI_PRESET_ICO(k,26)}<span style="font-size:11px;font-weight:600;color:var(--ink,#1a1d24);text-align:center;line-height:1.1">${esc(p.name||k)}</span></div>`;
+    const psel=`<div><label>Modelo de KPI</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">${Object.entries(KPI_PRESETS).map(([k,p])=>pbtn(k,p)).join("")}</div></div>`;
     if(pr.dataMode==="columns"){
       const cols=[...new Set([..._kpiCols,...Object.values(v.slotMap||{})].filter(Boolean))];
       const opt=sel=>`<option value="">— sin asignar —</option>`+cols.map(c=>`<option value="${esc(c)}" ${sel===c?"selected":""}>${esc(c)}</option>`).join("");
-      const slotsUI=pr.slots.map(s=>`<div class="row" style="align-items:center;gap:10px"><div style="width:150px;font-size:12.5px">${esc(s.label)}<div style="color:var(--muted);font-size:11px">${esc(s.type)}</div></div><span style="color:var(--muted)">←</span><div style="flex:1"><select id="e_slot_${s.key}">${opt((v.slotMap||{})[s.key])}</select></div></div>`).join("");
+      const fmtOpt=cur=>KPI_FMTS.map(([val,lbl])=>`<option value="${val}" ${cur===val?"selected":""}>${esc(lbl)}</option>`).join("");
+      const slotsUI=pr.slots.map(s=>{ const curFmt=kpiSlotFmt(v,s.key,s.fmt||""); return `<div class="row" style="align-items:center;gap:8px"><div style="width:138px;font-size:12.5px">${esc(s.label)}<div style="color:var(--muted);font-size:11px">${esc(s.type)}</div></div><span style="color:var(--muted)">←</span><div style="flex:1"><select id="e_slot_${s.key}">${opt((v.slotMap||{})[s.key])}</select></div><div style="width:112px"><select id="e_slotfmt_${s.key}" title="Formato de este dato">${fmtOpt(curFmt)}</select></div></div>`; }).join("");
       sqlInner=`${psel}<div style="margin-top:8px"><label>SQL (una · devuelve las columnas que uses)</label><textarea id="e_sql" style="min-height:120px">${esc(v.sql||"")}</textarea></div>
         <div style="margin:8px 0"><button type="button" class="sm primary" onclick="kpiReadCols()">🔎 Leer columnas de la SQL</button> <span class="hint" id="e_kcolinfo">${cols.length?cols.length+" columna(s): "+cols.join(", "):"pulsa para leer las columnas"}</span></div>
-        <div class="sec"><div class="sech">Mapeo de columnas → slots</div><div style="padding-top:6px">${slotsUI}</div></div>`;
+        <div class="sec"><div class="sech">Mapeo de columnas → slots</div><div style="display:flex;gap:8px;padding:4px 0 2px;color:var(--muted);font-size:11px"><div style="width:138px">Slot</div><div style="width:14px"></div><div style="flex:1">Columna de la SQL</div><div style="width:112px">Formato</div></div><div>${slotsUI}</div></div>`;
     } else {
       sqlInner=`${psel}<div style="margin-top:8px"><label>SQL · valor</label><textarea id="e_sqlcy">${esc(v.sqlCY||"")}</textarea></div><div style="margin-top:6px"><label>SQL · target</label><textarea id="e_sqltgt" style="min-height:70px">${esc(v.sqlTGT||"")}</textarea></div>`;
     } }
@@ -4006,7 +4035,7 @@ function wireLive(){ const pane=$("fs_right"); const h=e=>{ const t=e.target; if
     clearTimeout(_liveT); _liveT=setTimeout(async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; LIVE=true; try{ await readEditor(v); }catch(err){} LIVE=false; await fsPreview(); }, 70); };
   pane.oninput=h; pane.onchange=h; }
 window.fsRunSQL=async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; if($("e_sql"))commitSQLText(v,$("e_sql").value); if($("e_sqlcy"))v.sqlCY=$("e_sqlcy").value; if($("e_sqltgt"))v.sqlTGT=$("e_sqltgt").value; if($("e_html"))v.html=$("e_html").value; await fsPreview(); };
-window.kpiSetPreset=()=>{ const v=CP().visuals[_editIdx]; if(!v)return; if($("e_preset"))v.preset=$("e_preset").value; _kpiCols=[]; attachFsEditor(v,v.id); fsPreview(); };
+window.kpiSetPreset=(key)=>{ const v=CP().visuals[_editIdx]; if(!v)return; const nk=key||($("e_preset")&&$("e_preset").value); if(nk)v.preset=nk; _kpiCols=[]; attachFsEditor(v,v.id); fsPreview(); };
 window.kpiReadCols=async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; if($("e_sql"))v.sql=$("e_sql").value;
   try{ const rows=await q(applyWhere(v.sql,null,v)); _kpiCols=rows.length?Object.keys(rows[0]):[]; }catch(e){ _kpiCols=[]; const inf=$("e_kcolinfo"); if(inf)inf.textContent="error en la SQL: "+e.message; return; }
   attachFsEditor(v,v.id); fsPreview(); };
