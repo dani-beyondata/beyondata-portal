@@ -3743,7 +3743,12 @@ async function readSlicer(v){ if($("e_sltable"))v.slTable=$("e_sltable").value; 
   if($("e_sldef")){ const t=$("e_sldef").value.trim(); v.slDefault=t?t.split(",").map(s=>s.trim()).filter(Boolean):undefined; }
   v.slKind=(v.slColumn==="m"&&v.slTable==="reservations")?"month":"distinct";
   SLOPTS[v.id]=await slicerOpts(v); if(!LIVE)delete FILTERS[v.id]; readChipFmt(v); }
-function renderText(v){ const el=$("body_"+v.id); if(!el)return; el.style.background=v.bg||""; el.style.borderRadius=v.bg?"12px":""; el.innerHTML=v.html||""; }
+function renderText(v){ const el=$("body_"+v.id); if(!el)return;
+  const boxBg=(vBox(v)&&vBox(v).bg&&vBox(v).bg!=="transparent")?vBox(v).bg:null;   // box pinta la tarjeta; v.bg (legacy) pinta el body
+  el.style.background=boxBg?"":(v.bg||""); el.style.borderRadius=(!boxBg&&v.bg)?"12px":"";
+  const va=v.vAlign||"top"; el.style.display="flex"; el.style.flexDirection="column"; el.style.justifyContent=(va==="center"?"center":va==="bottom"?"flex-end":"flex-start");
+  if(v.pad!=null)el.style.padding=v.pad+"px"; else el.style.padding="";
+  el.innerHTML=v.html||""; }
 const slug=s=>String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"")||"m";
 const MG_FMTS=["","money","int","pct","num","ratio","dec"];
 function mgChipRowHTML(c){ c=c||{}; return `<div class="mgchip-row" data-id="${escA(c.id||"")}" style="display:flex;gap:6px;margin-bottom:5px;align-items:center">
@@ -3895,7 +3900,8 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
     </div>`;
     sqlInner=`${tb}<div id="e_wysiwyg" class="wy-area" contenteditable="true" oninput="wyInput()" onkeyup="wySaveSel()" onmouseup="wySaveSel()" style="background:${v.bg||'#fff'}">${v.html||""}</div>
       <div class="row" style="margin-top:8px"><div><label>Fondo de la tarjeta</label><select id="e_bgmode" onchange="document.getElementById('e_bgwrap').style.display=this.value==='color'?'block':'none'"><option value="none" ${!v.bg?"selected":""}>Ninguno (transparente)</option><option value="color" ${v.bg?"selected":""}>Color</option></select></div><div><label>&nbsp;</label><span id="e_bgwrap" style="display:${v.bg?"block":"none"}"><input type="color" id="e_bg" value="${toHex(v.bg)||'#1E3A5F'}" style="width:100%;height:32px;padding:2px;border:1px solid var(--border);border-radius:8px;background:#fff;cursor:pointer"></span></div></div>
-      <div class="hint">La “banda” (botón de arriba) pone su propio fondo dentro del texto; este “Fondo de la tarjeta” pinta toda la caja del visual.</div>
+      <div class="row" style="margin-top:6px"><div><label>Alineación vertical</label><select id="e_tvalign">${[["top","Arriba"],["center","Centro"],["bottom","Abajo"]].map(([val,lab])=>`<option value="${val}" ${(v.vAlign||"top")===val?"selected":""}>${lab}</option>`).join("")}</select></div><div><label>Relleno interior (px)</label><input id="e_tpad" type="number" min="0" value="${v.pad!=null?v.pad:""}" placeholder="auto"></div></div>
+      <div class="hint">La “banda” (botón de arriba) pone su propio fondo dentro del texto; el “Fondo de la tarjeta” pinta toda la caja. Si defines <b>Caja › Fondo</b>, ese manda sobre este.</div>
       <details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--muted);font-weight:600">HTML (avanzado) — formateado</summary><div style="margin-top:6px"><textarea id="e_html" style="min-height:190px">${esc(prettyHTML(v.html||""))}</textarea><div style="display:flex;gap:8px;margin-top:6px"><button class="sm primary" onclick="applyTextHtml()">⟳ Aplicar HTML al editor</button><button class="sm" onclick="fmtTextHtml()">⟭ Formatear</button></div><div class="hint">El editor de arriba es la fuente principal. Edita aquí el HTML a mano y pulsa “Aplicar”.</div></div></details>`; }
   else if(c==="html"){ secTitle="Datos (SQL)";
     htmlSecExtra=`<div class="sec collapsed"><div class="sech">HTML (plantilla)</div>
@@ -3993,6 +3999,8 @@ async function readEditor(v){ if($("e_w"))v.w=Math.max(120,+$("e_w").value||v.w)
       const tsz=+$("e_bx_tsize").value; v.titleSize=tsz>0?tsz:undefined; v.hideTitle=($("e_bx_thide")&&$("e_bx_thide").checked)||undefined; } }
   if($("e_wysiwyg"))v.html=$("e_wysiwyg").innerHTML; else if($("e_html"))v.html=$("e_html").value;
   if($("e_bgmode"))v.bg=$("e_bgmode").value==="color"?$("e_bg").value:undefined; else if($("e_bg"))v.bg=$("e_bg").value||undefined;
+  if($("e_tvalign"))v.vAlign=$("e_tvalign").value==="top"?undefined:$("e_tvalign").value;
+  if($("e_tpad")){ const p=$("e_tpad").value.trim(); v.pad=p===""?undefined:Math.max(0,+p||0); }
   if($("e_wysiwyg"))$("e_wysiwyg").style.background=v.bg||"#fff";
   readRFBind(v); readGroupSection(v); readCrossfilter(v);
   const def=VIS[v.type]; if(def&&def.read)await def.read(v); }
