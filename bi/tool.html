@@ -424,6 +424,7 @@ table.dt.mx.frz1 tbody tr.mx-sub td:first-child{background:var(--sub-bg,#f3f6f8)
     <button class="hdr edit-only" onclick="undo()" title="Deshacer (Ctrl+Z)">↶</button>
     <button class="hdr edit-only" onclick="redo()" title="Rehacer (Ctrl+Shift+Z)">↷</button>
     <button class="hdr" onclick="togglePanelHidden()" title="mostrar/ocultar panel de filtros">⚑ Filtros</button>
+    <button class="hdr edit-only" onclick="openThemeMenu()" title="Tema de colores del report">🎨 Tema</button>
     <div class="hdrdrop edit-only" id="toolsDrop">
       <button class="hdr" onclick="toggleTools(event)" title="Más herramientas">⋯ Herramientas</button>
       <div class="hdrmenu">
@@ -1460,7 +1461,7 @@ async function detectMode(){ let email=''; try{ if(window.sbClient){ const {data
 window.toggleTools=(ev)=>{ if(ev)ev.stopPropagation(); const d=$('toolsDrop'); if(!d)return; const willOpen=!d.classList.contains('open'); d.classList.toggle('open',willOpen);
   if(willOpen){ const close=(e)=>{ if(!d.contains(e.target)){ d.classList.remove('open'); document.removeEventListener('mousedown',close); } }; setTimeout(()=>document.addEventListener('mousedown',close),0); } };
 window.toolsDo=(fn)=>{ const d=$('toolsDrop'); if(d)d.classList.remove('open'); try{ if(typeof fn==='function')fn(); }catch(e){} };
-function renderPage(){ if(typeof SEL!=="undefined")SEL.clear(); disposeCharts(); cfReset(); renderTabs(); layoutStage(); paintPanel(); refreshAll(); if(VFIT==="width"||VFIT==="page")recalcFit(); }
+function renderPage(){ applyReportTheme(); if(typeof SEL!=="undefined")SEL.clear(); disposeCharts(); cfReset(); renderTabs(); layoutStage(); paintPanel(); refreshAll(); if(VFIT==="width"||VFIT==="page")recalcFit(); }
 // ── Zoom / ajuste de vista (estilo Power BI) ──
 let VZOOM=1, VFIT='actual';
 function _stageH(){ const s=$("stage"); if(!s)return 600; return Math.max(300, parseInt(s.style.height)||s.scrollHeight||600); }
@@ -1754,6 +1755,7 @@ let BD_ACTIVE_THEME=BD_THEME_DEFAULT;
 function themeTokens(id){ const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; return ((T[id]||T[BD_THEME_DEFAULT]||{}).tokens)||{}; }
 function applyTheme(id,overrides){ BD_ACTIVE_THEME=id||BD_THEME_DEFAULT; const toks=Object.assign({},themeTokens(BD_ACTIVE_THEME),overrides||{}); const r=document.documentElement; for(const k in toks) r.style.setProperty(k,toks[k]); return BD_ACTIVE_THEME; }
 try{ applyTheme(BD_THEME_DEFAULT); }catch(e){}   // aplica el tema por defecto ya (mismos valores → cero cambio visual)
+function applyReportTheme(){ try{ applyTheme((typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT); }catch(e){} }
 // seam por-visual (override por tarjeta): se usará en F2; de momento global
 const KPI_THEMES={ default:{} };
 function kpiTokens(v){ return KPI_THEMES[v.theme||"default"]||KPI_THEMES.default; }
@@ -2705,6 +2707,14 @@ function growStage(){ let maxB=300; CP().visuals.forEach(v=>maxB=Math.max(maxB,v
 
 /* ═ Drawer / editor (igual que v5) ═ */
 function openDrawer(title,html){ $("d_title").textContent=title; $("d_body").innerHTML=html; $("drawer").classList.add("open"); }
+/* ── Tema del report (eje 2, F2) ── selector global + forzar a todo el report ── */
+window.openThemeMenu=()=>{ const reg=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; const active=(typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT;
+  const card=(id,th)=>{ const t=th.tokens||{}; const sw=["--k-accent","--k-good","--k-warn","--k-bad","--k-ink","--k-bg","--k-panel"].map(k=>`<span style="width:17px;height:17px;border-radius:4px;border:1px solid rgba(0,0,0,.12);background:${t[k]||'#ccc'}"></span>`).join("");
+    return `<div onclick="setReportTheme('${id}')" style="cursor:pointer;border:2px solid ${id===active?'#12776b':'var(--border)'};background:${id===active?'#e7f4f1':'#fff'};border-radius:10px;padding:10px 12px;margin-bottom:8px;transition:border-color .12s"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px;color:var(--ink)">${esc(th.name||id)}</b>${id===active?'<span style="font-size:11px;color:#0d5a50;font-weight:700">● activo</span>':''}</div><div style="display:flex;gap:3px;margin-top:7px">${sw}</div></div>`; };
+  const cards=Object.entries(reg).map(([id,th])=>card(id,th)).join("")||'<div class="hint">No hay temas cargados (themes.js).</div>';
+  openDrawer("Tema del report", `<div class="hint">Elige el tema de colores del report. Se aplica a todo lo que ya usa tokens (KPIs); los gráficos, tablas, slicers y la barra se irán cableando por olas. Se guarda con el report.</div>${cards}<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px"><button class="primary" style="width:100%" onclick="forceThemeAll()">Forzar este tema a TODO el report</button><div class="hint" style="margin-top:6px">Quita el tema/overrides propios de cada visual: todo vuelve a heredar el tema del report.</div></div>`); };
+window.setReportTheme=(id)=>{ if(typeof DASH==="undefined"||!DASH)return; DASH.theme=id; applyReportTheme(); try{saveDash();}catch(e){} openThemeMenu(); };
+window.forceThemeAll=()=>{ if(typeof DASH==="undefined"||!DASH)return; (DASH.pages||[]).forEach(p=>(p.visuals||[]).forEach(v=>{ delete v.theme; })); try{saveDash();}catch(e){} renderPage(); closeDrawer(); };
 window.closeDrawer=()=>$("drawer").classList.remove("open");
 const MENU_LABELS={bar:"Barras",line:"Líneas",area:"Área",combo:"Combo (barras + línea)",donut:"Donut",pie:"Tarta",map:"Mapa de países",sankey:"Sankey (flujos)",waterfall:"Waterfall (cascada)",treemap:"Treemap (jerarquía)",gauge:"Gauge (indicador)",funnel:"Funnel (embudo)",pareto:"Pareto",radar:"Radar",scatter:"Dispersión / burbujas",calheat:"Calendario (heatmap)",table:"Tabla",matrix:"Matriz",kpi:"KPI (clásico)",html:"HTML (plantilla + SQL)",metricgroup:"Grupo de métrica · chips (SQL por gráfico)",resultfilter:"Filtro de resultado · recorta filas (WHERE IN)"};
 const MENU_GROUPS=[["Gráficos",["bar","line","area","combo","donut","pie","map"]],["Flujo y jerarquía",["sankey","waterfall","treemap"]],["KPI y distribución",["gauge","funnel","pareto","radar"]],["Relación y calendario",["scatter","calheat"]],["Tabla y matriz",["table","matrix"]],["Tarjetas / HTML",["kpi","html","text"]],["Métrica y resultado",["metricgroup","resultfilter"]]];
