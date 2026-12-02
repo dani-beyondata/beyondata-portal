@@ -1627,6 +1627,7 @@ function buildCardEl(v){
   card.innerHTML=`<div class="gdrag"></div>${canExportVisual(v)?`<span class="gexp" onclick="exportMenu(event,'${v.id}')" title="Descargar datos">⬇</span>`:""}<div class="gctrl">${canExportVisual(v)?`<span onclick="exportMenu(event,'${v.id}')" title="Exportar datos">⬇</span>`:""}${v.type==="slicer"?`<span onclick="moveSlicer('${v.id}','panel')" title="al panel">↙</span>`:""}<span onclick="editVisual('${v.id}')">✎</span><span onclick="dupVisual('${v.id}')">⧉</span><span onclick="delVisual('${v.id}')">🗑</span></div>`+
     ((['kpi','html','slicer','text','metricgroup','resultfilter'].includes(v.type))?'':gheadHTML(v))+
     `<div class="vbody" id="body_${v.id}"></div><div class="rz"></div>`;
+  applyVisualTheme(v,card);   // F2c: tema propio del visual (si lo tiene) sobre :root
   return card;
 }
 // Refresh UX · Fase 1: reconstruye SOLO la tarjeta de un visual (geometría/caja/título), sin tocar las demás
@@ -1756,9 +1757,20 @@ function themeTokens(id){ const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{
 function applyTheme(id,overrides){ BD_ACTIVE_THEME=id||BD_THEME_DEFAULT; const toks=Object.assign({},themeTokens(BD_ACTIVE_THEME),overrides||{}); const r=document.documentElement; for(const k in toks) r.style.setProperty(k,toks[k]); return BD_ACTIVE_THEME; }
 try{ applyTheme(BD_THEME_DEFAULT); }catch(e){}   // aplica el tema por defecto ya (mismos valores → cero cambio visual)
 function applyReportTheme(){ try{ applyTheme((typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT); }catch(e){} }
-// seam por-visual (override por tarjeta): se usará en F2; de momento global
+// seam por-visual (tk de los presets): los presets pintan con var(--k-*), no con tk → tk queda {}.
 const KPI_THEMES={ default:{} };
-function kpiTokens(v){ return KPI_THEMES[v.theme||"default"]||KPI_THEMES.default; }
+function kpiTokens(v){ return KPI_THEMES[(v&&v.theme)||"default"]||KPI_THEMES.default; }
+/* ── Tema POR VISUAL (F2c) ── precedencia: tema del report (:root) → tema del visual → overrides.
+   Se aplica poniendo las variables --k-* en el contenedor .gcard del visual; por herencia CSS
+   pisan a :root solo dentro de ese visual. v.theme = id de tema forzado; v.themeOv = {token:color}. */
+const ALL_K_TOKENS=Object.keys(themeTokens(BD_THEME_DEFAULT));
+function applyVisualTheme(v,card){ if(!card)return;
+  for(const k of ALL_K_TOKENS) card.style.removeProperty(k);           // limpia lo previo → por defecto hereda el report
+  if(v&&v.theme){ const toks=themeTokens(v.theme); for(const k in toks) card.style.setProperty(k,toks[k]); }
+  const ov=v&&v.themeOv; if(ov){ for(const k in ov){ if(ov[k]) card.style.setProperty(k,ov[k]); } } }
+function _visualCard(id){ const s=$("stage"); return s?s.querySelector('.gcard[data-id="'+_cssid(id)+'"]'):null; }
+function _applyVisualThemeLive(v){ const c=_visualCard(v.id); if(c)applyVisualTheme(v,c);           // tarjeta en el lienzo (los KPIs repintan en vivo vía CSS vars)
+  const pv=$("body___pv"); if(pv){ const h=pv.closest(".gcard"); if(h)applyVisualTheme(v,h); } }    // y la vista previa del editor
 /* Vía genérica (seam real, lista para los presets 'columns' cuando lleguen): 1 SQL → fila → slots */
 async function kpiFetchRow(v){ try{ const rows=await q(applyWhere(v.sql,null,v)); return rows[0]||{}; }catch(e){ return {}; } }
 function kpiBindSlots(preset,row,v){ const out={}; const map=v.slotMap||{}; for(const s of preset.slots){ const col=(map[s.key]!=null&&map[s.key]!=="")?map[s.key]:(s.col||null); out[s.key]= col!=null ? (row[col]??null) : null; } return out; }
@@ -2714,7 +2726,19 @@ window.openThemeMenu=()=>{ const reg=(window.BD_THEMES&&window.BD_THEMES.themes)
   const cards=Object.entries(reg).map(([id,th])=>card(id,th)).join("")||'<div class="hint">No hay temas cargados (themes.js).</div>';
   openDrawer("Tema del report", `<div class="hint">Elige el tema de colores del report. Se aplica a todo lo que ya usa tokens (KPIs); los gráficos, tablas, slicers y la barra se irán cableando por olas. Se guarda con el report.</div>${cards}<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px"><button class="primary" style="width:100%" onclick="forceThemeAll()">Forzar este tema a TODO el report</button><div class="hint" style="margin-top:6px">Quita el tema/overrides propios de cada visual: todo vuelve a heredar el tema del report.</div></div>`); };
 window.setReportTheme=(id)=>{ if(typeof DASH==="undefined"||!DASH)return; DASH.theme=id; applyReportTheme(); try{saveDash();}catch(e){} openThemeMenu(); };
-window.forceThemeAll=()=>{ if(typeof DASH==="undefined"||!DASH)return; (DASH.pages||[]).forEach(p=>(p.visuals||[]).forEach(v=>{ delete v.theme; })); try{saveDash();}catch(e){} renderPage(); closeDrawer(); };
+window.forceThemeAll=()=>{ if(typeof DASH==="undefined"||!DASH)return; (DASH.pages||[]).forEach(p=>(p.visuals||[]).forEach(v=>{ delete v.theme; delete v.themeOv; })); try{saveDash();}catch(e){} renderPage(); closeDrawer(); };
+/* ── Tema POR VISUAL (F2c) · sección del editor: forzar tema propio + elegir tema ── */
+function _themeOptionsHTML(sel){ const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; return Object.keys(T).map(k=>`<option value="${k}"${k===sel?" selected":""}>${esc(T[k].name||k)}</option>`).join(""); }
+function themeSecHTML(v){ const forced=!!v.theme; const rep=(typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT; const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; const repName=(T[rep]||{}).name||rep; const id=v.id;
+  return `<div class="sec collapsed"><div class="sech">Tema / colores</div>`+
+    `<div class="hint">Por defecto este visual <b>hereda el tema del report</b> (${esc(repName)}). Puedes forzar otro tema solo para él.</div>`+
+    `<label style="display:flex;align-items:center;gap:8px;margin-top:9px;cursor:pointer;font-size:13px"><input type="checkbox" id="e_vtheme_on"${forced?" checked":""} onchange="toggleVisualTheme('${id}')"> Forzar tema propio en este visual</label>`+
+    `<div id="e_vtheme_wrap" style="margin-top:8px${forced?"":";display:none"}"><label>Tema del visual</label><select id="e_vtheme" onchange="setVisualTheme('${id}')">${_themeOptionsHTML(v.theme||rep)}</select></div>`+
+    `<div class="hint" style="margin-top:7px">Mueve el “chasis” (fondos, textos, bordes, barras) y los KPIs/tablas que leen tokens. Los colores que vienen del SQL y los gráficos echarts se cablean en las siguientes olas.</div>`+
+    `</div>`; }
+window.toggleVisualTheme=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; const on=!!($("e_vtheme_on")&&$("e_vtheme_on").checked); const rep=(typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT;
+  if(on){ v.theme=($("e_vtheme")&&$("e_vtheme").value)||rep; } else { delete v.theme; } const w=$("e_vtheme_wrap"); if(w)w.style.display=on?"":"none"; _applyVisualThemeLive(v); try{saveDash();}catch(e){} };
+window.setVisualTheme=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; if($("e_vtheme"))v.theme=$("e_vtheme").value; _applyVisualThemeLive(v); try{saveDash();}catch(e){} };
 window.closeDrawer=()=>$("drawer").classList.remove("open");
 const MENU_LABELS={bar:"Barras",line:"Líneas",area:"Área",combo:"Combo (barras + línea)",donut:"Donut",pie:"Tarta",map:"Mapa de países",sankey:"Sankey (flujos)",waterfall:"Waterfall (cascada)",treemap:"Treemap (jerarquía)",gauge:"Gauge (indicador)",funnel:"Funnel (embudo)",pareto:"Pareto",radar:"Radar",scatter:"Dispersión / burbujas",calheat:"Calendario (heatmap)",table:"Tabla",matrix:"Matriz",kpi:"KPI (clásico)",html:"HTML (plantilla + SQL)",metricgroup:"Grupo de métrica · chips (SQL por gráfico)",resultfilter:"Filtro de resultado · recorta filas (WHERE IN)"};
 const MENU_GROUPS=[["Gráficos",["bar","line","area","combo","donut","pie","map"]],["Flujo y jerarquía",["sankey","waterfall","treemap"]],["KPI y distribución",["gauge","funnel","pareto","radar"]],["Relación y calendario",["scatter","calheat"]],["Tabla y matriz",["table","matrix"]],["Tarjetas / HTML",["kpi","html","text"]],["Métrica y resultado",["metricgroup","resultfilter"]]];
@@ -3465,7 +3489,7 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
   const actions=`<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"><button class="danger" onclick="delVisualConfirm('${id}')">🗑 Eliminar visual</button></div>`;
   const jsonSec=`<div class="sec collapsed"><div class="sech">JSON del visual (editable)</div><textarea id="e_json" style="min-height:300px;white-space:pre">${esc(JSON.stringify(v,null,2))}</textarea><button class="sm" style="margin-top:8px" onclick="applyVisualJSON('${id}')">Aplicar JSON</button></div>`;
   const genOut=generalSec;
-  return genOut+fmtSec+htmlSecExtra+sqlSec+crossfilterSecHTML(v)+jsonSec+`<div class="hint" id="e_err" style="color:#b4322a"></div>`+actions;
+  return genOut+fmtSec+htmlSecExtra+sqlSec+crossfilterSecHTML(v)+themeSecHTML(v)+jsonSec+`<div class="hint" id="e_err" style="color:#b4322a"></div>`+actions;
 }
 /* ── Editor a pantalla completa con vista previa en vivo ── */
 let EDIT_ID=null,_editIdx=-1,_editBackup=null,LIVE=false,_liveT=null,_editMetricId=null,_editIsNew=false;
@@ -3507,7 +3531,7 @@ async function fsPreview(){ const v=CP().visuals[_editIdx]; if(!v)return; if(v.t
   if(v.type==="slicer")SLOPTS["__pv"]=SLOPTS[v.id];
   if(pv.group){ const gg=metricGroupOf(v); const chip=gg&&(gg.chips||[]).find(c=>c.id===(_editMetricId||gg.selected)); if(chip&&chip.fmt)pv.fmt=chip.fmt; if(v.type==="matrix"&&chip){ pv.heat=('heat' in chip)?chip.heat:undefined; pv.bar=('bar' in chip)?chip.bar:undefined; pv.arrow=('arrow' in chip)?chip.arrow:undefined; } const stored=(v.metricSQL||{})[_editMetricId]; pv.sql=(stored!=null&&stored!=="")?stored:(v.sql||""); pv.group=undefined; } // la preview muestra el chip que editas, con su formato y heat/barra
   host.innerHTML=`<div class="gcard ${bare?v.type:''} ${fill?'fsfill':''}" style="${fill?'':`width:${v.w}px;height:${v.h}px`}">${bare?'':gheadHTML(v)}<div class="vbody" id="body___pv"></div></div>`;
-  { const pvCard=host.querySelector(".gcard"); if(pvCard)applyVisualBox(pvCard,v); }
+  { const pvCard=host.querySelector(".gcard"); if(pvCard){applyVisualBox(pvCard,v);applyVisualTheme(v,pvCard);} }
   if(def.engine==="echarts"){ $("body___pv").innerHTML=`<div class="echart" id="ch___pv"></div>`; charts["__pv"]=echarts.init($("ch___pv")); }
   try{ await renderVisual(pv); if(charts["__pv"])charts["__pv"].resize(); $("fs_pvnote").textContent=""; }
   catch(e){ $("fs_pvnote").textContent="· error: "+e.message; }
