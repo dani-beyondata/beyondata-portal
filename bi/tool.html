@@ -2750,7 +2750,10 @@ window.openThemeMenu=()=>{ const reg=(window.BD_THEMES&&window.BD_THEMES.themes)
 window.setReportTheme=(id)=>{ if(typeof DASH==="undefined"||!DASH)return; DASH.theme=id; applyReportTheme();
   try{ (CP().visuals||[]).forEach(x=>{ if(_isEch(x)) renderVisual(x); }); }catch(e){}   // B: los gráficos re-leen tokens (QCACHE → barato)
   try{saveDash();}catch(e){} openThemeMenu(); };
-window.forceThemeAll=()=>{ if(typeof DASH==="undefined"||!DASH)return; (DASH.pages||[]).forEach(p=>(p.visuals||[]).forEach(v=>{ delete v.theme; delete v.themeOv; })); try{saveDash();}catch(e){} renderPage(); closeDrawer(); };
+window.forceThemeAll=()=>{ if(typeof DASH==="undefined"||!DASH)return;
+  const COLORPROPS=["theme","themeOv","colors","color","posColor","negColor","totColor","targetColor","gridColor"];   // A: resetea tema/overrides + colores manuales de serie
+  (DASH.pages||[]).forEach(p=>(p.visuals||[]).forEach(v=>{ COLORPROPS.forEach(k=>delete v[k]); }));
+  try{saveDash();}catch(e){} renderPage(); closeDrawer(); };
 /* ── Tema POR VISUAL (F2c) · sección del editor: forzar tema propio + override de color por token ── */
 function _themeOptionsHTML(sel){ const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; return Object.keys(T).map(k=>`<option value="${k}"${k===sel?" selected":""}>${esc(T[k].name||k)}</option>`).join(""); }
 // Tokens que el usuario edita por visual (subset legible del diccionario --k-*)
