@@ -198,33 +198,33 @@
   .wy-area:focus{outline:2px solid var(--teal);outline-offset:-2px}
   .tk-cm{color:#8aa0a0;font-style:italic}
   table.dt{width:100%;border-collapse:collapse;font-size:12.5px}
-  table.dt th{text-align:left;color:var(--muted);border-bottom:2px solid var(--border);padding:5px 8px;font-weight:700;white-space:nowrap}
-  table.dt td{border-top:1px solid var(--border);padding:5px 8px}
+  table.dt th{text-align:left;color:var(--k-mut,#6B7A82);border-bottom:2px solid var(--k-grid,#E2E8EB);padding:5px 8px;font-weight:700;white-space:nowrap}
+  table.dt td{border-top:1px solid var(--k-grid,#E2E8EB);padding:5px 8px}
   table.dt td.num,table.dt th.num{text-align:right;font-variant-numeric:tabular-nums}
   .tbl-wrap{overflow:auto;max-height:100%}
-  .tbl-wrap.sticky table.dt thead th{position:sticky;top:0;background:#fff;z-index:1}
-  .tbl-wrap.zebra table.dt tbody tr:nth-child(even) td{background:rgba(15,110,99,.045)}
-  table.dt tr.tbl-tot td{border-top:var(--tot-bd,2px solid #aab8c2);font-weight:var(--tot-w,800);background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F)}
-  table.dt tr.tbl-sub td{border-top:var(--sub-bd,0);font-weight:var(--sub-w,700);background:var(--sub-bg,#f3f6f8);color:var(--sub-fg,#55606e)}
+  .tbl-wrap.sticky table.dt thead th{position:sticky;top:0;background:var(--k-bg,#fff);z-index:1}
+  .tbl-wrap.zebra table.dt tbody tr:nth-child(even) td{background:var(--k-zebra,#f6f8fa)}
+  table.dt tr.tbl-tot td{border-top:var(--tot-bd,2px solid #aab8c2);font-weight:var(--tot-w,800);background:var(--tot-bg,var(--k-total-bg,#e9eff5));color:var(--tot-fg,var(--k-total-ink,#1E3A5F))}
+  table.dt tr.tbl-sub td{border-top:var(--sub-bd,0);font-weight:var(--sub-w,700);background:var(--sub-bg,var(--k-zebra,#f3f6f8));color:var(--sub-fg,var(--k-mut,#55606e))}
   .tbl-wrap.totfreeze table.dt tbody tr.tbl-tot td,.tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{position:sticky;bottom:0;z-index:2}
-  .tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F);font-weight:var(--tot-w,inherit);border-top:var(--tot-bd,1px solid var(--border))}
-.dt.mx tbody tr.mx-sub td{background:var(--sub-bg,#f3f6f8);color:var(--sub-fg,#55606e);font-weight:var(--sub-w,700)}
-  table.dt td.totcol,table.dt th.totcol{border-left:var(--tot-bd,2px solid #aab8c2);font-weight:var(--tot-w,800);background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F)}
+  .tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{background:var(--tot-bg,var(--k-total-bg,#e9eff5));color:var(--tot-fg,var(--k-total-ink,#1E3A5F));font-weight:var(--tot-w,inherit);border-top:var(--tot-bd,1px solid var(--border))}
+.dt.mx tbody tr.mx-sub td{background:var(--sub-bg,var(--k-zebra,#f3f6f8));color:var(--sub-fg,var(--k-mut,#55606e));font-weight:var(--sub-w,700)}
+  table.dt td.totcol,table.dt th.totcol{border-left:var(--tot-bd,2px solid #aab8c2);font-weight:var(--tot-w,800);background:var(--tot-bg,var(--k-total-bg,#e9eff5));color:var(--tot-fg,var(--k-total-ink,#1E3A5F))}
 /* #109 · fijar 1ª columna (freeze lateral) — scoped a .frz1, no afecta a tablas sin la clase */
-table.dt.frz1 thead th:first-child,table.dt.frz1 tbody td:first-child{position:sticky;left:0;background:#fff;box-shadow:1px 0 0 var(--border)}
+table.dt.frz1 thead th:first-child,table.dt.frz1 tbody td:first-child{position:sticky;left:0;background:var(--k-bg,#fff);box-shadow:1px 0 0 var(--k-grid,#E2E8EB)}
 table.dt.frz1 tbody td:first-child{z-index:1}
 table.dt.frz1 thead th:first-child{z-index:5}
-table.dt.frz1 tbody tr.tbl-tot td:first-child{background:var(--tot-bg,#e9eff5)}
-table.dt.frz1 tbody tr.tbl-sub td:first-child{background:var(--sub-bg,#f3f6f8)}
-table.dt.mx.frz1 tbody tr.tot td:first-child{background:#e9eff5}
-table.dt.mx.frz1 tbody tr.mx-sub td:first-child{background:var(--sub-bg,#f3f6f8)}
+table.dt.frz1 tbody tr.tbl-tot td:first-child{background:var(--tot-bg,var(--k-total-bg,#e9eff5))}
+table.dt.frz1 tbody tr.tbl-sub td:first-child{background:var(--sub-bg,var(--k-zebra,#f3f6f8))}
+table.dt.mx.frz1 tbody tr.tot td:first-child{background:var(--k-total-bg,#e9eff5)}
+table.dt.mx.frz1 tbody tr.mx-sub td:first-child{background:var(--sub-bg,var(--k-zebra,#f3f6f8))}
   /* C5 · cuadrícula personalizable. Solo aplica con .bd-grid; sin esa clase, nada cambia. */
   .dt.bd-grid tbody tr:not(.tbl-tot):not(.tbl-sub):not(.tot) td{border-top:var(--gh,1px solid var(--border))}
   .dt.bd-grid thead th{border-bottom:var(--gh,2px solid var(--border))}
   .dt.bd-grid.bd-v td,.dt.bd-grid.bd-v th{border-left:var(--gv,0)}
   .dt.bd-grid.bd-v td:first-child,.dt.bd-grid.bd-v th:first-child{border-left:0}
   .dt.bd-grid{border:var(--gbox,0)}
-  table.dt tr.tbl-top td{box-shadow:inset 3px 0 0 #E0A800}
+  table.dt tr.tbl-top td{box-shadow:inset 3px 0 0 var(--k-warn,#E0A800)}
   .tbar{position:relative;display:flex;align-items:center;justify-content:flex-end;min-width:54px}
   .tbar-f{position:absolute;left:0;top:2px;bottom:2px;border-radius:3px;opacity:.5}
   .tbar span{position:relative;z-index:1}
@@ -232,8 +232,8 @@ table.dt.mx.frz1 tbody tr.mx-sub td:first-child{background:var(--sub-bg,#f3f6f8)
   .optbox{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:9px;padding:6px 11px;background:#fff;margin-top:4px}
   .fxrow2{display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 0;cursor:pointer}
   .fxrow2 input[type=checkbox]{width:15px;height:15px}
-  table.mx tr.tot>td,table.mx tr.tot>th{font-weight:var(--tot-w,800);background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F);border-top:var(--tot-bd,2px solid #aab8c2)}
-  table.mx td.tot,table.mx th.tot{font-weight:var(--tot-w,800);background:var(--tot-bg,#e9eff5);color:var(--tot-fg,#1E3A5F)}
+  table.mx tr.tot>td,table.mx tr.tot>th{font-weight:var(--tot-w,800);background:var(--tot-bg,var(--k-total-bg,#e9eff5));color:var(--tot-fg,var(--k-total-ink,#1E3A5F));border-top:var(--tot-bd,2px solid #aab8c2)}
+  table.mx td.tot,table.mx th.tot{font-weight:var(--tot-w,800);background:var(--tot-bg,var(--k-total-bg,#e9eff5));color:var(--tot-fg,var(--k-total-ink,#1E3A5F))}
   table.mx.mx-cfgtot td.totcol,table.mx.mx-cfgtot th.totcol{border-left:0;background:transparent;font-weight:inherit;color:inherit}
   table.mx.mx-cfgtot td.tot,table.mx.mx-cfgtot th.tot,table.mx.mx-cfgtot tr.tot>td,table.mx.mx-cfgtot tr.tot>th{border-top:0;background:transparent;font-weight:inherit;color:inherit}
   .tbl-wrap.totfreeze table.dt.mx.mx-cfgtot tbody tr.tot td{background:transparent}

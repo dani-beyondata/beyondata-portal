@@ -44,8 +44,8 @@
       "--k-pos":"#56B14E","--k-neg":"#A0453D",
       "--k-axis-line":"#6E7079","--k-axis-grid":"#E0E6F1","--k-axis-label":"#6E7079",
       // tablas
-      "--k-grid":"#e6e8ec","--k-zebra":"#f6f8fa","--k-head-bg":"#1E3A5F","--k-head-ink":"#ffffff",
-      "--k-total-bg":"#eef1f6","--k-total-ink":"#1a1d24",
+      "--k-grid":"#E2E8EB","--k-zebra":"#f6f8fa","--k-head-bg":"#1E3A5F","--k-head-ink":"#ffffff",
+      "--k-total-bg":"#e9eff5","--k-total-ink":"#1E3A5F",
       // slicers/chips
       "--k-chip-bg":"#ffffff","--k-chip-ink":"#1a1d24","--k-chip-border":"#d7dbe0",
       "--k-chip-sel-bg":"#3D65A8","--k-chip-sel-ink":"#ffffff",
