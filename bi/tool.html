@@ -1771,6 +1771,14 @@ function applyVisualTheme(v,card){ if(!card)return;
 function _visualCard(id){ const s=$("stage"); return s?s.querySelector('.gcard[data-id="'+_cssid(id)+'"]'):null; }
 function _applyVisualThemeLive(v){ const c=_visualCard(v.id); if(c)applyVisualTheme(v,c);           // tarjeta en el lienzo (los KPIs repintan en vivo vía CSS vars)
   const pv=$("body___pv"); if(pv){ const h=pv.closest(".gcard"); if(h)applyVisualTheme(v,h); } }    // y la vista previa del editor
+/* ── Ola B · los gráficos echarts leen tokens ── chTok devuelve el valor EFECTIVO de un
+   token --k-* leído del contenedor del gráfico (hereda tema report + tema del visual + overrides);
+   fallback = el color de hoy → cero cambio con el tema por defecto. Los colores echarts se
+   hornean en JS, así que al cambiar de tema hay que RE-RENDERIZAR el gráfico (QCACHE lo hace barato). */
+function chTok(v,name,fb){ try{ const ch=v&&charts[v.id]; const el=(ch&&ch.getDom&&ch.getDom())||$("ch_"+(v&&v.id))||$("body_"+(v&&v.id)); if(el){ const val=getComputedStyle(el).getPropertyValue(name).trim(); if(val)return val; } }catch(e){} return fb; }
+function _isEch(v){ return !!(v&&typeof VIS!=="undefined"&&VIS[v.type]&&VIS[v.type].engine==="echarts"); }
+function _visualThemeChanged(v){ _applyVisualThemeLive(v);                 // KPIs/tablas repintan vía CSS vars; los gráficos echarts re-renderizan
+  if(_isEch(v)){ try{renderVisual(v);}catch(e){} try{ if($("body___pv")&&typeof _editIdx!=="undefined"&&CP().visuals[_editIdx]&&CP().visuals[_editIdx].id===v.id) fsPreview(); }catch(e){} } }
 /* Vía genérica (seam real, lista para los presets 'columns' cuando lleguen): 1 SQL → fila → slots */
 async function kpiFetchRow(v){ try{ const rows=await q(applyWhere(v.sql,null,v)); return rows[0]||{}; }catch(e){ return {}; } }
 function kpiBindSlots(preset,row,v){ const out={}; const map=v.slotMap||{}; for(const s of preset.slots){ const col=(map[s.key]!=null&&map[s.key]!=="")?map[s.key]:(s.col||null); out[s.key]= col!=null ? (row[col]??null) : null; } return out; }
@@ -2017,10 +2025,10 @@ function renderChart(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
     if(v.sort==="desc"||v.sort==="asc"){ const idx=cats.map((k,i)=>i).sort((a,b)=>v.sort==="desc"?arr[b]-arr[a]:arr[a]-arr[b]); cats=idx.map(i=>cats[i]); arr=idx.map(i=>arr[i]); }
     const grad=(v.gradFrom&&v.gradTo&&!baseLine)?{type:"linear",x:0,y:0,x2:horiz?1:0,y2:horiz?0:1,colorStops:[{offset:0,color:v.gradFrom},{offset:1,color:v.gradTo}]}:null;
     const scale=resolveScale(v.colorScale); let data; if(scale&&!baseLine&&!grad){const mn=Math.min(...arr),mx=Math.max(...arr);data=arr.map(val=>({value:val,itemStyle:{color:lerpColor(scale.from,scale.to,(val-mn)/((mx-mn)||1))}}));}else data=arr;
-    series=[{type:baseLine?"line":"bar",smooth:baseLine,areaStyle:v.type==="area"?{opacity:.18}:undefined,itemStyle:{color:grad||v.color||"#3D65A8",borderRadius:baseLine?0:(horiz?[0,4,4,0]:[4,4,0,0])},lineStyle:{color:v.color||"#3D65A8",width:2},barWidth:v.barWidth||"58%",barCategoryGap:v.barCategoryGap,label:dataLabel(v,horiz,fmt),data}]; }
+    series=[{type:baseLine?"line":"bar",smooth:baseLine,areaStyle:v.type==="area"?{opacity:.18}:undefined,itemStyle:{color:grad||v.color||chTok(v,"--k-series-1","#3D65A8"),borderRadius:baseLine?0:(horiz?[0,4,4,0]:[4,4,0,0])},lineStyle:{color:v.color||chTok(v,"--k-series-1","#3D65A8"),width:2},barWidth:v.barWidth||"58%",barCategoryGap:v.barCategoryGap,label:dataLabel(v,horiz,fmt),data}]; }
   if(v.barBorderWidth)series.forEach(s=>{ if(s.type==="bar")s.itemStyle=Object.assign({},s.itemStyle,{borderColor:v.barBorderColor||"#1E3A5F",borderWidth:+v.barBorderWidth}); });
-  if(v.targetValue!=null&&v.targetValue!==""&&series.length){ const tv=+v.targetValue; series[0]=Object.assign({},series[0],{markLine:{silent:true,symbol:"none",data:[horiz?{xAxis:tv}:{yAxis:tv}],lineStyle:{type:"dashed",color:v.targetColor||"#A0453D",width:2},label:{show:!!v.targetLabel,formatter:v.targetLabel||"",position:"insideEndTop",color:v.targetColor||"#A0453D",fontSize:10}}}); }
-  if(v.markExtremes==="minmax"&&series.length){ const _dlOn=!!(v.dataLabels&&v.dataLabels!=="none"); series[0]=Object.assign({},series[0],{markPoint:{symbol:"circle",symbolSize:9,itemStyle:{color:v.color||"#3D65A8"},label:{show:!_dlOn,position:"top",fontSize:10,fontWeight:700,formatter:p=>fmtValue(p.value,fmt)},data:[{type:"max"},{type:"min"}]}}); }
+  if(v.targetValue!=null&&v.targetValue!==""&&series.length){ const tv=+v.targetValue; series[0]=Object.assign({},series[0],{markLine:{silent:true,symbol:"none",data:[horiz?{xAxis:tv}:{yAxis:tv}],lineStyle:{type:"dashed",color:v.targetColor||chTok(v,"--k-bad","#A0453D"),width:2},label:{show:!!v.targetLabel,formatter:v.targetLabel||"",position:"insideEndTop",color:v.targetColor||chTok(v,"--k-bad","#A0453D"),fontSize:10}}}); }
+  if(v.markExtremes==="minmax"&&series.length){ const _dlOn=!!(v.dataLabels&&v.dataLabels!=="none"); series[0]=Object.assign({},series[0],{markPoint:{symbol:"circle",symbolSize:9,itemStyle:{color:v.color||chTok(v,"--k-series-1","#3D65A8")},label:{show:!_dlOn,position:"top",fontSize:10,fontWeight:700,formatter:p=>fmtValue(p.value,fmt)},data:[{type:"max"},{type:"min"}]}}); }
   if(v.stacked&&!v.stack100&&v.stackTotal&&series.length){ const colT={}; cats.forEach(k=>colT[k]=0); rows.forEach(r=>{colT[r[XC]]=(colT[r[XC]]||0)+(+r[YC]||0);}); for(let i=series.length-1;i>=0;i--){ if(series[i].type==="bar"){ series[i]=Object.assign({},series[i],{label:{show:true,position:"top",fontSize:v.dlSize||10,fontWeight:700,fontFamily:v.dlFont||undefined,color:v.dlColor||"#444",formatter:p=>fmtValue(colT[cats[p.dataIndex]],fmt)}}); break; } } }
   if(series.some(s=>s.type==="line")){ // ── estilado específico de línea (serie única y multi-serie) ──
     const _hexA=(h,a)=>{h=String(h||"").replace("#","");if(h.length===3)h=h.split("").map(c=>c+c).join("");const n=parseInt(h,16);return isNaN(n)?String(h):"rgba("+((n>>16)&255)+","+((n>>8)&255)+","+(n&255)+","+a+")";};
@@ -2039,7 +2047,7 @@ function renderChart(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
       if(v.symSize)s.symbolSize=+v.symSize;
       if(v.symShape)s.symbol=v.symShape;
       if(v.connectNulls)s.connectNulls=true;
-      const ac=(typeof ls.color==="string"?ls.color:(s.itemStyle&&s.itemStyle.color))||v.color||"#3D65A8";
+      const ac=(typeof ls.color==="string"?ls.color:(s.itemStyle&&s.itemStyle.color))||v.color||chTok(v,"--k-series-1","#3D65A8");
       if(v.endLabel)s.endLabel={show:true,formatter:p=>fmtValue(p.value,fmt),fontSize:10,fontWeight:700,color:ac};
       if(v.areaGradient)s.areaStyle={opacity:1,color:{type:"linear",x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:v.areaGradFrom||_hexA(ac,.38)},{offset:1,color:v.areaGradTo||_hexA(ac,0)}]}};
       else if((v.areaFill||v.areaColor)&&!s.areaStyle){s.areaStyle={opacity:v.areaOpacity!=null?+v.areaOpacity:.18}; if(v.areaColor)s.areaStyle.color=v.areaColor;}
@@ -2084,7 +2092,7 @@ function dataLabel(v,horiz,fmt){ const dl=v.dataLabels||"none"; if(dl==="none")r
 const PIE_PAL=["#3D65A8","#2563eb","#E0A800","#A0453D","#56B14E","#7C3AED","#1E3A5F","#D1770B","#1B7F9E","#B23A6F"];
 function pieColors(v,rows,YC){ const n=rows.length,vals=rows.map(r=>+r[YC]); const pal=v.palette||(v.blue?"blue":"multi");
   if(pal==="blue")return rows.map((r,i)=>blueScale(n,i));
-  if(pal==="single")return rows.map(()=>v.color||"#3D65A8");
+  if(pal==="single")return rows.map(()=>v.color||chTok(v,"--k-series-1","#3D65A8"));
   if(pal==="scale"){ const sc=resolveScale(v.colorScale)||SCALES.teal; const mn=Math.min(...vals),mx=Math.max(...vals); return vals.map(val=>lerpColor(sc.from,sc.to,(val-mn)/((mx-mn)||1))); }
   const P=(v.colors&&v.colors.length)?v.colors:PIE_PAL; return rows.map((r,i)=>P[i%P.length]); }
 function renderPie(v,rows){ const ch=ensureEchart(v); if(!ch)return; const XC=v.x2||"k",YC=v.y2||"v"; rows=applyGroupOther(rows,v.group,XC,YC);
@@ -2140,7 +2148,7 @@ function renderWaterfall(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!r
   const XC=v.x2||"k",YC=v.y2||"v"; let cats=rows.map(r=>String(r[XC])); let vals=rows.map(r=>+r[YC]||0);
   const base=[],pos=[],neg=[]; let cum=0; vals.forEach(d=>{ const start=cum; cum+=d; if(d>=0){base.push(start);pos.push(d);neg.push("-");} else {base.push(cum);pos.push("-");neg.push(-d);} });
   if(v.waterTotal!==false){ cats=[...cats,v.totalLabel||"Total"]; base.push(0); pos.push(cum>=0?cum:"-"); neg.push(cum<0?-cum:"-"); vals=[...vals,cum]; }
-  const posColor=v.posColor||"#56B14E",negColor=v.negColor||"#A0453D",totColor=v.totColor||"#1E3A5F",n=cats.length,hasTot=v.waterTotal!==false;
+  const posColor=v.posColor||chTok(v,"--k-pos","#56B14E"),negColor=v.negColor||chTok(v,"--k-neg","#A0453D"),totColor=v.totColor||chTok(v,"--k-brand-dark","#1E3A5F"),n=cats.length,hasTot=v.waterTotal!==false;
   const posData=pos.map((x,i)=>({value:x,itemStyle:{color:(hasTot&&i===n-1)?totColor:posColor,borderRadius:[3,3,0,0]}}));
   ch.setOption({tooltip:{trigger:"axis",axisPointer:{type:"shadow"},formatter:P=>{const i=P[0].dataIndex; return `${esc(cats[i])}: <b>${fmtValue(vals[i],v.fmt)}</b>`;}},
     grid:{left:56,right:16,top:14,bottom:30},xAxis:{type:"category",data:cats,axisTick:{show:false},axisLabel:{interval:0,fontSize:10,hideOverlap:true}},yAxis:{type:"value",axisLabel:{formatter:x=>fmtAxis(x,v.fmt)}},
@@ -2156,7 +2164,7 @@ function renderRadar(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
   const indicator=inds.map(i=>({name:i,max:gmax}));
   let data;
   if(hasSeries){ const names=[...new Set(rows.map(r=>r[SC]))]; data=names.map((nm,ix)=>{ const m={}; rows.filter(r=>r[SC]===nm).forEach(r=>m[String(r[XC])]=+r[YC]||0); return {name:String(nm),value:inds.map(i=>m[i]??0),itemStyle:{color:PIE_PAL[ix%PIE_PAL.length]},areaStyle:{opacity:.1}}; }); }
-  else { const m={}; rows.forEach(r=>m[String(r[XC])]=+r[YC]||0); data=[{value:inds.map(i=>m[i]??0),name:v.title||"valor",itemStyle:{color:v.color||"#3D65A8"},areaStyle:{opacity:.2}}]; }
+  else { const m={}; rows.forEach(r=>m[String(r[XC])]=+r[YC]||0); data=[{value:inds.map(i=>m[i]??0),name:v.title||"valor",itemStyle:{color:v.color||chTok(v,"--k-series-1","#3D65A8")},areaStyle:{opacity:.2}}]; }
   ch.setOption({tooltip:{trigger:"item"},legend:hasSeries?{top:4,type:"scroll",textStyle:{fontSize:11}}:undefined,
     radar:{indicator,radius:"64%",center:["50%","56%"],axisName:{fontSize:11,color:"#444"},splitArea:{areaStyle:{color:["#ffffff","#f6f8fa"]}},splitLine:{lineStyle:{color:"#e2e7ea"}},axisLine:{lineStyle:{color:"#e2e7ea"}}},
     series:[{type:"radar",data,symbolSize:4,lineStyle:{width:2},tooltip:{valueFormatter:x=>fmtValue(x,v.fmt)}}]},true);
@@ -2164,7 +2172,7 @@ function renderRadar(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
 /* ── Gauge: 1 valor (v) contra un máximo (fmt pct → 0..1) ── */
 function renderGauge(v,rows){ const ch=ensureEchart(v); if(!ch)return; const YC=v.y2||"v"; const val=rows.length?(+rows[0][YC]||0):0;
   const isPct=v.fmt==="pct"; const max=v.gaugeMax!=null?+v.gaugeMax:(isPct?1:(rows[0]&&rows[0].max!=null?+rows[0].max:(val>0?val*1.4:1)));
-  const col=v.color||"#3D65A8";
+  const col=v.color||chTok(v,"--k-series-1","#3D65A8");
   ch.setOption({series:[{type:"gauge",min:0,max,startAngle:210,endAngle:-30,radius:"94%",center:["50%","58%"],
     progress:{show:true,width:14,roundCap:true,itemStyle:{color:col}},
     axisLine:{lineStyle:{width:14,color:[[0.5,"#eef2f5"],[0.8,"#dbe7f1"],[1,"#c3d9ec"]]}},
@@ -2189,9 +2197,9 @@ function renderPareto(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows
   ch.setOption({tooltip:{trigger:"axis",axisPointer:{type:"shadow"},formatter:P=>{const i=P[0].dataIndex;return `${esc(cats[i])}<br>${fmtValue(bars[i],v.fmt)}<br>Acumulado: <b>${cuml[i]}%</b>`;}},
     grid:{left:54,right:48,top:16,bottom:30},xAxis:{type:"category",data:cats,axisTick:{show:false},axisLabel:{interval:0,fontSize:10,hideOverlap:true}},
     yAxis:[{type:"value",axisLabel:{formatter:x=>fmtAxis(x,v.fmt)}},{type:"value",min:0,max:100,position:"right",splitLine:{show:false},axisLabel:{formatter:"{value}%"}}],
-    series:[{name:"valor",type:"bar",itemStyle:{color:v.color||"#3D65A8",borderRadius:[3,3,0,0]},data:bars},
-      {name:"acumulado %",type:"line",yAxisIndex:1,symbol:"circle",symbolSize:5,lineStyle:{color:"#E0A800",width:2},itemStyle:{color:"#E0A800"},data:cuml,
-        markLine:{silent:true,symbol:"none",data:[{yAxis:80}],lineStyle:{type:"dashed",color:"#A0453D"},label:{formatter:"80%",position:"insideStartTop",fontSize:10,color:"#A0453D"}}}]},true);
+    series:[{name:"valor",type:"bar",itemStyle:{color:v.color||chTok(v,"--k-series-1","#3D65A8"),borderRadius:[3,3,0,0]},data:bars},
+      {name:"acumulado %",type:"line",yAxisIndex:1,symbol:"circle",symbolSize:5,lineStyle:{color:chTok(v,"--k-warn","#E0A800"),width:2},itemStyle:{color:chTok(v,"--k-warn","#E0A800")},data:cuml,
+        markLine:{silent:true,symbol:"none",data:[{yAxis:80}],lineStyle:{type:"dashed",color:chTok(v,"--k-bad","#A0453D")},label:{formatter:"80%",position:"insideStartTop",fontSize:10,color:chTok(v,"--k-bad","#A0453D")}}}]},true);
   ch.off("click"); applyEch(v); ch.resize(); }
 /* ── Scatter / bubble: x, y numéricos (+ z tamaño, + series, + k etiqueta) ── */
 function renderScatter(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.length){ch.clear();return;}
@@ -2204,7 +2212,7 @@ function renderScatter(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!row
   const mk=r=>({value:[+r[XC]||0,+r[YC]||0,+r[ZC]||0],name:String(r[LC]??""),label:{show:dl!=="none",position:"right",fontSize:10,fontWeight:600,color:"#555",formatter:labFor(r)}});
   let series, legendShow=false;
   if(groupBy){ legendShow=true; const names=[...new Set(rows.map(r=>r[groupBy]))]; series=names.map((nm,i)=>({name:String(nm),type:"scatter",symbolSize:p=>sym(p[2]),itemStyle:{color:(v.colors&&v.colors[i])||PIE_PAL[i%PIE_PAL.length],opacity:.82,borderColor:"#fff",borderWidth:1},data:rows.filter(r=>r[groupBy]===nm).map(mk)})); }
-  else series=[{type:"scatter",symbolSize:p=>sym(p[2]),itemStyle:{color:v.color||"#3D65A8",opacity:.78,borderColor:"#fff",borderWidth:1},data:rows.map(mk)}];
+  else series=[{type:"scatter",symbolSize:p=>sym(p[2]),itemStyle:{color:v.color||chTok(v,"--k-series-1","#3D65A8"),opacity:.78,borderColor:"#fff",borderWidth:1},data:rows.map(mk)}];
   const note=(hasZ&&v.zName!==false)?(v.zName||"Producción"):null;
   ch.setOption({tooltip:{trigger:"item",formatter:p=>`<b>${esc(p.name)}</b><br>${esc(v.xName||"X")}: ${fmtValue(p.value[0],xf)}<br>${esc(v.yName||"Y")}: ${fmtValue(p.value[1],yf)}${hasZ?`<br>${esc(v.zName||"Tamaño")}: ${fmtValue(p.value[2],zf)}`:""}`},
     legend:legendShow?{top:4,type:"scroll",textStyle:{fontSize:11}}:undefined,
@@ -2725,7 +2733,9 @@ window.openThemeMenu=()=>{ const reg=(window.BD_THEMES&&window.BD_THEMES.themes)
     return `<div onclick="setReportTheme('${id}')" style="cursor:pointer;border:2px solid ${id===active?'#12776b':'var(--border)'};background:${id===active?'#e7f4f1':'#fff'};border-radius:10px;padding:10px 12px;margin-bottom:8px;transition:border-color .12s"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px;color:var(--ink)">${esc(th.name||id)}</b>${id===active?'<span style="font-size:11px;color:#0d5a50;font-weight:700">● activo</span>':''}</div><div style="display:flex;gap:3px;margin-top:7px">${sw}</div></div>`; };
   const cards=Object.entries(reg).map(([id,th])=>card(id,th)).join("")||'<div class="hint">No hay temas cargados (themes.js).</div>';
   openDrawer("Tema del report", `<div class="hint">Elige el tema de colores del report. Se aplica a todo lo que ya usa tokens (KPIs); los gráficos, tablas, slicers y la barra se irán cableando por olas. Se guarda con el report.</div>${cards}<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px"><button class="primary" style="width:100%" onclick="forceThemeAll()">Forzar este tema a TODO el report</button><div class="hint" style="margin-top:6px">Quita el tema/overrides propios de cada visual: todo vuelve a heredar el tema del report.</div></div>`); };
-window.setReportTheme=(id)=>{ if(typeof DASH==="undefined"||!DASH)return; DASH.theme=id; applyReportTheme(); try{saveDash();}catch(e){} openThemeMenu(); };
+window.setReportTheme=(id)=>{ if(typeof DASH==="undefined"||!DASH)return; DASH.theme=id; applyReportTheme();
+  try{ (CP().visuals||[]).forEach(x=>{ if(_isEch(x)) renderVisual(x); }); }catch(e){}   // B: los gráficos re-leen tokens (QCACHE → barato)
+  try{saveDash();}catch(e){} openThemeMenu(); };
 window.forceThemeAll=()=>{ if(typeof DASH==="undefined"||!DASH)return; (DASH.pages||[]).forEach(p=>(p.visuals||[]).forEach(v=>{ delete v.theme; delete v.themeOv; })); try{saveDash();}catch(e){} renderPage(); closeDrawer(); };
 /* ── Tema POR VISUAL (F2c) · sección del editor: forzar tema propio + override de color por token ── */
 function _themeOptionsHTML(sel){ const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; return Object.keys(T).map(k=>`<option value="${k}"${k===sel?" selected":""}>${esc(T[k].name||k)}</option>`).join(""); }
@@ -2757,13 +2767,13 @@ function themeSecHTML(v){ const forced=!!v.theme; const rep=(typeof DASH!=="unde
     `</div>`; }
 function _refreshTokGrid(v){ const g=$("e_tokgrid"); if(g)g.innerHTML=tokGridHTML(v); }
 window.toggleVisualTheme=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; const on=!!($("e_vtheme_on")&&$("e_vtheme_on").checked); const rep=(typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT;
-  if(on){ v.theme=($("e_vtheme")&&$("e_vtheme").value)||rep; } else { delete v.theme; } const w=$("e_vtheme_wrap"); if(w)w.style.display=on?"":"none"; _applyVisualThemeLive(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
-window.setVisualTheme=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; if($("e_vtheme"))v.theme=$("e_vtheme").value; _applyVisualThemeLive(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
+  if(on){ v.theme=($("e_vtheme")&&$("e_vtheme").value)||rep; } else { delete v.theme; } const w=$("e_vtheme_wrap"); if(w)w.style.display=on?"":"none"; _visualThemeChanged(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
+window.setVisualTheme=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; if($("e_vtheme"))v.theme=$("e_vtheme").value; _visualThemeChanged(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
 // Override de color POR TOKEN (v.themeOv): preview en vivo (oninput) + commit (onchange)
 window.previewVisualToken=(id,tok,val)=>{ const c=_visualCard(id); if(c)c.style.setProperty(tok,val); const pv=$("body___pv"); if(pv){ const h=pv.closest(".gcard"); if(h)h.style.setProperty(tok,val); } };
-window.setVisualToken=(id,tok,val)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; (v.themeOv=v.themeOv||{})[tok]=val; _applyVisualThemeLive(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
-window.resetVisualToken=(id,tok)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; if(v.themeOv){ delete v.themeOv[tok]; if(!Object.keys(v.themeOv).length)delete v.themeOv; } _applyVisualThemeLive(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
-window.clearVisualOverrides=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; delete v.themeOv; _applyVisualThemeLive(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
+window.setVisualToken=(id,tok,val)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; (v.themeOv=v.themeOv||{})[tok]=val; _visualThemeChanged(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
+window.resetVisualToken=(id,tok)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; if(v.themeOv){ delete v.themeOv[tok]; if(!Object.keys(v.themeOv).length)delete v.themeOv; } _visualThemeChanged(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
+window.clearVisualOverrides=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; delete v.themeOv; _visualThemeChanged(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
 window.closeDrawer=()=>$("drawer").classList.remove("open");
 const MENU_LABELS={bar:"Barras",line:"Líneas",area:"Área",combo:"Combo (barras + línea)",donut:"Donut",pie:"Tarta",map:"Mapa de países",sankey:"Sankey (flujos)",waterfall:"Waterfall (cascada)",treemap:"Treemap (jerarquía)",gauge:"Gauge (indicador)",funnel:"Funnel (embudo)",pareto:"Pareto",radar:"Radar",scatter:"Dispersión / burbujas",calheat:"Calendario (heatmap)",table:"Tabla",matrix:"Matriz",kpi:"KPI (clásico)",html:"HTML (plantilla + SQL)",metricgroup:"Grupo de métrica · chips (SQL por gráfico)",resultfilter:"Filtro de resultado · recorta filas (WHERE IN)"};
 const MENU_GROUPS=[["Gráficos",["bar","line","area","combo","donut","pie","map"]],["Flujo y jerarquía",["sankey","waterfall","treemap"]],["KPI y distribución",["gauge","funnel","pareto","radar"]],["Relación y calendario",["scatter","calheat"]],["Tabla y matriz",["table","matrix"]],["Tarjetas / HTML",["kpi","html","text"]],["Métrica y resultado",["metricgroup","resultfilter"]]];
