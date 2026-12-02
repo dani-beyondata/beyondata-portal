@@ -5,7 +5,7 @@ del BI, usando la extensión de *formato por eje (fila)* + *total desde el SQL*
 (`feat/bi-matrix-axis-format`).
 
 > La tabla de **Controlling** (`p1_ctrl`, "Metrics by Month") NO se toca: se queda
-> en HTML tal cual. El dashboard vive en Supabase (`bi_dashboards`, jsonb) y nunca
+> en HTML tal cual. El dashboard vive en Supabase (`bi_reports`, jsonb) y nunca
 > se modificó desde aquí.
 
 ## Qué muestra (idéntico al original)

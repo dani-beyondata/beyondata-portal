@@ -1085,745 +1085,20 @@ from nights n join properties p on p.property_id=n.property_id and p.company_id=
   left join rooms rm on rm.company_id=n.company_id and rm.raw_value=n.room_code_raw
 where n.company_id='7808b663-735b-46ab-b4ae-80ec4c14c61a' and n.stay_date >= make_date($CY,1,1) and n.stay_date < make_date($CY+1,1,1)
 group by n.stay_date order by n.stay_date`;
-const KPI_SQL=(kind,metric)=>({
-  sqlCY: kind==="prod"?`SELECT CAST(SUM(r.production) AS DOUBLE) AS v\nFROM reservations r\nWHERE 1=1\n  AND r.y = $YEAR\n `
-    : kind==="bn"?`SELECT CAST(COUNT(*) AS DOUBLE) AS v\nFROM nights n\nWHERE 1=1\n  AND n.y = $YEAR\n `
-    : kind==="res"?`SELECT CAST(COUNT(DISTINCT r.reservation_uid) AS DOUBLE) AS v\nFROM reservations r\nWHERE 1=1\n  AND r.y = $YEAR\n `
-    : `SELECT (SELECT CAST(SUM(production) AS DOUBLE) FROM reservations r WHERE r.y=$YEAR)\n     / NULLIF((SELECT COUNT(*) FROM nights n WHERE n.y=$YEAR),0) AS v`,
-  sqlTGT: metric==="adb"?`SELECT (SELECT SUM(target_value) FROM targets t WHERE t.y=$CY AND t.metric='prod')\n     / NULLIF((SELECT SUM(target_value) FROM targets t WHERE t.y=$CY AND t.metric='bednights'),0) AS v`
-    : `SELECT CAST(SUM(t.target_value) AS DOUBLE) AS v\nFROM targets t\nWHERE 1=1\n  AND t.y = $CY\n  AND t.metric = '${metric}'\n ` });
 const HTML_TPL=`<div style="font-family:'Segoe UI',Arial;height:100%;border:2px solid #d7dbe0;border-radius:16px;background:#3D65A8;color:#fff;padding:16px;display:flex;flex-direction:column;justify-content:center">
   <div style="font-size:12px;opacity:.8;text-transform:uppercase;letter-spacing:.5px">Mi tarjeta HTML</div>
   <div style="font-size:30px;font-weight:800;margin-top:4px">[[prod:money]]</div>
   <div style="font-size:13px;opacity:.9;margin-top:2px">[[reservas:int]] reservas · pega aquí tu HTML</div></div>`;
-const HTML_PRESETS={
-  kpi:{html:`<div style="font-family:'Segoe UI',Arial;height:100%;border:1px solid #e3e8ea;border-radius:14px;background:#fff;padding:14px 16px;display:flex;flex-direction:column;justify-content:center">
-  <div style="font-size:12px;color:#6b7a82;font-weight:700;text-transform:uppercase;letter-spacing:.4px">[[label]]</div>
-  <div style="font-size:30px;font-weight:800;color:#16305A;margin-top:4px">[[valor:money]]</div>
-  <div style="font-size:12px;margin-top:4px;color:[[color]];font-weight:600">[[flecha]] [[yoy:pct]] <span style="color:#6b7a82;font-weight:400">vs año anterior</span></div>
-</div>`,
-  sql:`SELECT 'Producción' AS label\n  , CAST(SUM(production) AS DOUBLE) AS valor\n  , CAST(SUM(production)/NULLIF((SELECT SUM(production) FROM reservations WHERE y=$LY),0)-1 AS DOUBLE) AS yoy\n  , CASE WHEN SUM(production) >= (SELECT SUM(production) FROM reservations WHERE y=$LY) THEN '#2F7A34' ELSE '#b4322a' END AS color\n  , CASE WHEN SUM(production) >= (SELECT SUM(production) FROM reservations WHERE y=$LY) THEN '▲' ELSE '▼' END AS flecha\nFROM reservations WHERE y=$CY`},
-  two:{html:`<div style="font-family:'Segoe UI',Arial;height:100%;display:flex;gap:12px;align-items:center;justify-content:space-around;padding:12px">
-  <div style="text-align:center"><div style="font-size:28px;font-weight:800;color:#16305A">[[a:int]]</div><div style="font-size:12px;color:#6b7a82">[[la]]</div></div>
-  <div style="width:1px;height:40px;background:#e3e8ea"></div>
-  <div style="text-align:center"><div style="font-size:28px;font-weight:800;color:#16305A">[[b:money]]</div><div style="font-size:12px;color:#6b7a82">[[lb]]</div></div>
-</div>`,
-  sql:`SELECT 'Reservas' AS la, COUNT(*) AS a, 'Producción' AS lb, CAST(SUM(production) AS DOUBLE) AS b\nFROM reservations WHERE y=$CY`},
-  yoy:{html:`<table style="font-family:'Segoe UI',Arial;width:100%;border-collapse:collapse;font-size:13px">
-  <thead><tr style="background:#16305A;color:#fff">
-    <th style="text-align:left;padding:8px 10px">Métrica</th><th style="text-align:right;padding:8px 10px">Real</th>
-    <th style="text-align:right;padding:8px 10px">Año ant.</th><th style="text-align:right;padding:8px 10px">YoY</th></tr></thead>
-  <tbody>
-  [[#rows]]
-    <tr style="border-bottom:1px solid #eef2f3">
-      <td style="padding:7px 10px">[[metrica]]</td>
-      <td style="padding:7px 10px;text-align:right">[[cy:money]]</td>
-      <td style="padding:7px 10px;text-align:right;color:#6b7a82">[[ly:money]]</td>
-      <td style="padding:7px 10px;text-align:right;font-weight:700;color:[[color]]">[[flecha]] [[yoy:pct]]</td>
-    </tr>
-  [[/rows]]
-  </tbody>
-</table>`,
-  sql:`WITH m AS (\n  SELECT 'Producción' AS metrica, 1 AS ord,\n    (SELECT SUM(production) FROM reservations WHERE y=$CY) AS cy,\n    (SELECT SUM(production) FROM reservations WHERE y=$LY) AS ly\n  UNION ALL SELECT 'Reservas', 2,\n    (SELECT COUNT(*) FROM reservations WHERE y=$CY),\n    (SELECT COUNT(*) FROM reservations WHERE y=$LY)\n  UNION ALL SELECT 'Bednights', 3,\n    (SELECT COUNT(*) FROM nights WHERE y=$CY),\n    (SELECT COUNT(*) FROM nights WHERE y=$LY)\n)\nSELECT metrica\n  , CAST(cy AS DOUBLE) AS cy\n  , CAST(ly AS DOUBLE) AS ly\n  , CAST(cy/NULLIF(ly,0)-1 AS DOUBLE) AS yoy\n  , CASE WHEN cy>=ly THEN '#2F7A34' ELSE '#b4322a' END AS color\n  , CASE WHEN cy>=ly THEN '▲' ELSE '▼' END AS flecha\nFROM m ORDER BY ord`},
-  // Réplica fiel de la medida 'KPI Card HTML' de Power BI (super KPI card):
-  // tira de color según target, valor grande, LYTD + YoY, Tgt + píldora % + barra.
-  pbikpi:{html:`<div style="font-family:'Segoe UI',Arial,sans-serif;box-sizing:border-box;height:100%;width:100%;display:flex;overflow:hidden;border:2px solid #d7dbe0;border-radius:16px;background:#fff">
-  <div style="width:10px;flex:0 0 10px;background:[[tgtcolor]]"></div>
-  <div style="box-sizing:border-box;flex:1 1 auto;min-width:0;padding:12px 12px 0 12px;display:flex;flex-direction:column;justify-content:space-between">
-    <div style="flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;margin-bottom:2px">
-      <div style="font-size:31px;font-weight:400;color:#1a1d24;line-height:1.02;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">[[cy:money]]</div>
-      <div style="font-size:13px;font-weight:500;color:#8a8f98;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">[[lbl]]</div>
-    </div>
-    <div style="border-top:1px solid #36383d;background:#FAF9F9;margin:0 -12px 0 -12px;padding:8px 12px 9px 12px;display:flex;flex-direction:column;gap:5px">
-      <div style="display:flex;justify-content:space-between;font-size:12px;white-space:nowrap">
-        <span style="color:#2b2f36;overflow:hidden;text-overflow:ellipsis">LYTD [[ly:money]]</span>
-        <span style="font-weight:700;color:[[yoycolor]];flex:0 0 auto">[[arrow]][[yoytxt]]</span>
-      </div>
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;color:#2b2f36;margin-bottom:3px;white-space:nowrap">
-          <span style="overflow:hidden;text-overflow:ellipsis">Tgt [[tgt:money]]</span>
-          <span style="color:[[tgttext]];background:[[tgtbg]];font-weight:700;font-size:12px;padding:1px 6px;border-radius:10px;flex:0 0 auto">[[pcttgt]]</span>
-        </div>
-        <div style="height:5px;background:#dcdada;border-radius:4px;overflow:hidden">
-          <div style="width:[[barw]]%;height:100%;background:[[tgtcolor]]"></div>
-        </div>
-      </div>
-      <div>
-        <div title="Año completo (ene–dic) [[fy:money]] · vs LY [[fypct]]" style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#2b2f36;margin-bottom:3px;white-space:nowrap">
-          <span style="overflow:hidden;text-overflow:ellipsis"><span style="color:#8a8f98">Año</span> [[fy:money]]</span>
-          <span style="color:#2F4F8A;background:#EAF0FA;font-weight:700;font-size:11px;padding:1px 6px;border-radius:10px;flex:0 0 auto">[[fypct]]</span>
-        </div>
-        <div style="height:5px;background:#dcdada;border-radius:4px;overflow:hidden">
-          <div style="width:[[fybarw]]%;height:100%;background:#3D65A8"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>`,
-  sql:`WITH v AS (\n  SELECT\n      (SELECT SUM(production) FROM reservations WHERE y=$CY) AS cy\n    , (SELECT SUM(production) FROM reservations WHERE y=$LY) AS ly\n    , (SELECT SUM(target_value) FROM targets WHERE y=$CY AND metric='prod') AS tgt\n)\nSELECT\n    'Prod Total' AS lbl\n  , CAST(cy AS DOUBLE) AS cy\n  , CAST(ly AS DOUBLE) AS ly\n  , CAST(tgt AS DOUBLE) AS tgt\n  , replace(printf('%.1f%%', (cy/NULLIF(ly,0)-1)*100), '.', ',') AS yoytxt\n  , CASE WHEN cy >= ly THEN '▲' ELSE '▼' END AS arrow\n  , CASE WHEN cy >= ly THEN '#56B14E' ELSE '#A0453D' END AS yoycolor\n  , replace(printf('%+.1f%%', (cy/NULLIF(tgt,0)-1)*100), '.', ',') AS pcttgt\n  , CASE WHEN cy/NULLIF(tgt,0) > 0.96 THEN '#56B14E' WHEN cy/NULLIF(tgt,0) >= 0.9 THEN '#E0A800' ELSE '#A0453D' END AS tgtcolor\n  , CASE WHEN cy/NULLIF(tgt,0) > 0.96 THEN '#2F7A34' WHEN cy/NULLIF(tgt,0) >= 0.9 THEN '#B7860B' ELSE '#A0453D' END AS tgttext\n  , CASE WHEN cy/NULLIF(tgt,0) > 0.96 THEN '#E9F5EA' WHEN cy/NULLIF(tgt,0) >= 0.9 THEN '#FCF3DA' ELSE '#FBECEA' END AS tgtbg\n  , CAST(LEAST(100, GREATEST(0, cy/NULLIF(tgt,0)*100)) AS INTEGER) AS barw\nFROM v`}
-};
-/* ── Super KPI card (ex-tipo 'kpi') como visual HTML ──
-   Una sola plantilla (la del preset pbikpi) con el token de formato de la métrica,
-   y un generador de SQL que reutiliza el sqlCY/sqlTGT del KPI y calcula el semáforo. */
-const SUPERKPI_HTML=(fmt)=>HTML_PRESETS.pbikpi.html
-  .replace(/\[\[lbl\]\]/g,"[[lbl]]")
-  .replace(/:money\]\]/g,":"+fmt+"]]");
-function pbikpiSQL(o){
-  const sub=(s,y)=>String(s||"").replace(/\$YEAR/g,y);
-  const mainify=s=>String(s).replace(/\bFROM (nights|extras|reservations|capacity_month)\b/g,"FROM main.$1");
-  // cy/ly obedecen a los parámetros $CY/$LY; fy = año completo del año actual SIN filtro (lee main.*)
-  const cy="("+sub(o.sqlCY,"$CY")+")", ly="("+sub(o.sqlCY,"$LY")+")", tgt="("+sub(o.sqlTGT||"SELECT NULL","$CY")+")", fyv="("+mainify(sub(o.sqlCY,"$CY"))+")";
-  const growth=o.isPct?"(cy-ly)":"(cy/NULLIF(ly,0)-1)";
-  const yoytxt=o.isPct?"replace(printf('%.1f', abs((cy-ly)*100)), '.', ',') || 'pp'"
-                      :"replace(printf('%.1f%%', abs(cy/NULLIF(ly,0)-1)*100), '.', ',')";
-  const pcttgt=o.isPct?"(CASE WHEN (cy-tgt) >= 0 THEN '+' ELSE '' END) || replace(printf('%.1f', (cy-tgt)*100), '.', ',') || 'pp'"
-                      :"replace(printf('%+.1f%%', (cy/NULLIF(tgt,0)-1)*100), '.', ',')";
-  const tgtcolor=o.isPct?"CASE WHEN (cy-tgt)*100 >= -1 THEN '#56B14E' WHEN (cy-tgt)*100 >= -3 THEN '#E0A800' ELSE '#A0453D' END"
-                        :"CASE WHEN cy/NULLIF(tgt,0) > 0.96 THEN '#56B14E' WHEN cy/NULLIF(tgt,0) >= 0.9 THEN '#E0A800' ELSE '#A0453D' END";
-  return `WITH v AS (\n  SELECT ${cy} AS cy, ${ly} AS ly, ${tgt} AS tgt, ${fyv} AS fy\n)\nSELECT\n    '${(o.label||"").replace(/'/g,"''")}' AS lbl\n  , CAST(cy AS DOUBLE) AS cy\n  , CAST(ly AS DOUBLE) AS ly\n  , CAST(tgt AS DOUBLE) AS tgt\n  , CAST(fy AS DOUBLE) AS fy\n  , ${yoytxt} AS yoytxt\n  , CASE WHEN ${growth} < 0 THEN '▼' ELSE '▲' END AS arrow\n  , CASE WHEN ${growth} < 0 THEN '#A0453D' ELSE '#56B14E' END AS yoycolor\n  , ${pcttgt} AS pcttgt\n  , ${tgtcolor} AS tgtcolor\n  , CASE ${tgtcolor} WHEN '#56B14E' THEN '#2F7A34' WHEN '#E0A800' THEN '#B7860B' ELSE '#A0453D' END AS tgttext\n  , CASE ${tgtcolor} WHEN '#56B14E' THEN '#E9F5EA' WHEN '#E0A800' THEN '#FCF3DA' ELSE '#FBECEA' END AS tgtbg\n  , CAST(LEAST(100, GREATEST(0, cy/NULLIF(tgt,0)*100)) AS INTEGER) AS barw\n  , CAST(LEAST(100, GREATEST(0, cy/NULLIF(fy,0)*100)) AS INTEGER) AS fybarw\n  , replace(printf('%.0f%%', LEAST(100, GREATEST(0, cy/NULLIF(fy,0)*100))), '.', ',') AS fypct\nFROM v`;
-}
-/* Fábrica de tarjeta KPI migrada: devuelve un visual tipo 'html' listo. */
-function kpiCard(o){ const fmt=o.isPct?"pct":(o.kind||"money"); return {
-  id:o.id, type:"html", x:o.x, y:o.y, w:o.w||300, h:o.h||176, title:o.title,
-  html:SUPERKPI_HTML(fmt), sql:pbikpiSQL({label:o.label||o.title,isPct:o.isPct,sqlCY:o.sqlCY,sqlTGT:o.sqlTGT}) }; }
-function defaultPage(){ return { id:"pg_main", name:"Demo · Playground", panel:{collapsed:false,orient:"horizontal"}, visuals:[
-  {id:"sl_prop",type:"slicer",dock:"panel",x:16,y:12,w:300,h:90,slTable:"properties",slColumn:"property_id",label:"Property",slKind:"prop"},
-  {id:"sl_month",type:"slicer",dock:"panel",x:332,y:12,w:620,h:90,slTable:"reservations",slColumn:"m",label:"Mes (2026)",slKind:"month"},
-  {id:"sl_country",type:"slicer",dock:"panel",x:968,y:12,w:304,h:90,slTable:"reservations",slColumn:"client_country",label:"País del huésped",slKind:"distinct"},
-  kpiCard({id:"k1",x:16,y:12,title:"Producción",label:"Prod Total",kind:"money",...KPI_SQL("prod","prod")}),
-  kpiCard({id:"k2",x:332,y:12,title:"Bednights",label:"Bednights",kind:"int",...KPI_SQL("bn","bednights")}),
-  kpiCard({id:"k3",x:648,y:12,title:"ADB",label:"ADB",kind:"money",...KPI_SQL("adb","adb")}),
-  {id:"kh",type:"html",x:964,y:12,w:308,h:176,title:"HTML",sql:SQL.htmlKpi,html:HTML_TPL},
-  {id:"t1",type:"text",x:16,y:204,w:1256,h:50,title:"",html:`<div style="color:#1E3A5F;font-weight:700">Lienzo libre + panel de filtros colapsable</div><div style="color:#6B7A82;font-size:12px">Los slicers de arriba están en el <b>panel</b> (colapsable, vertical/horizontal). Puedes añadir slicers al panel o sueltos en el lienzo. Arrastra por la franja superior de cada card; redimensiona por ◣.</div>`},
-  {id:"v_bar",type:"bar",x:16,y:268,w:616,h:300,title:"Producción por mes",color:"#3D65A8",fmt:"money",dataLabels:"top",sql:SQL.prodMes},
-  {id:"v_donut",type:"donut",x:648,y:268,w:624,h:300,title:"Producción por canal",color:"#2563eb",blue:true,fmt:"money",sql:SQL.prodCanal},
-  {id:"v_stack",type:"bar",x:16,y:584,w:616,h:320,title:"Producción por mes × canal",subtitle:"apilado · multi-serie",stacked:true,fmt:"money",sql:SQL.stack},
-  {id:"v_bn",type:"bar",x:648,y:584,w:624,h:320,title:"Bednights por categoría (nights)",subtitle:"se filtra por País vía relación",color:"#1E3A5F",fmt:"int",dataLabels:"top",sql:SQL.bnCat},
-  {id:"v_matrix",type:"matrix",x:16,y:920,w:1256,h:280,title:"Matriz canal × mes",fmt:"money",heat:"teal",sql:SQL.matrix},
-]};}
-/* ═══ Réplica de la página "Executive Summary" de Power BI (The Central House) ═══
-   Cabecera + filtros (propiedad/trimestre/mes) + 7 KPIs YTD + 4 KPIs de extras + pivot mensual.
-   Datos fake; el selector de métrica y el bloque HTML de controlling grande quedan en el backlog. */
-function esPage(sfx){ sfx=sfx||""; const P=id=>"es_"+id+sfx;
-  const prodSub=`(SELECT CAST(SUM(production) AS DOUBLE) FROM reservations r WHERE r.y=$YEAR)`;
-  const bnSub=`(SELECT CAST(COUNT(*) AS DOUBLE) FROM nights n WHERE n.y=$YEAR)`;
-  const daysSub=`(SELECT CAST(COUNT(DISTINCT stay_date)*15 AS DOUBLE) FROM nights n WHERE n.y=$YEAR)`;
-  const privSub=`(SELECT CAST(COUNT(*) FILTER(WHERE room_category='Privada') AS DOUBLE) FROM nights n WHERE n.y=$YEAR)`;
-  const K=(id,title,label,kind,isPct,cy,x,y)=>kpiCard({id:P(id),x,y,w:180,h:168,title,label,kind,isPct:!!isPct,sqlCY:cy,sqlTGT:`SELECT CAST(q.v*0.92 AS DOUBLE) AS v FROM (${cy}) q`});
-  const txt=(id,x,y,w,h,html)=>({id:P(id),type:"text",x,y,w,h,title:"",html});
-  const r1=112,r2=308,xs=[16,198,380,562,744,926,1108];
-  const tblSQL=`WITH p AS (SELECT m,month_name,SUM(production) prod,COUNT(DISTINCT reservation_uid) res FROM reservations r WHERE r.y=$CY GROUP BY m,month_name),\n     n AS (SELECT m,COUNT(*) bn,COUNT(DISTINCT stay_date) dys FROM nights n WHERE n.y=$CY GROUP BY m)\nSELECT p.month_name AS "Mes"\n  , CAST(n.bn AS DOUBLE) AS "Bednights"\n  , CAST(n.bn/NULLIF(n.dys*15.0,0) AS DOUBLE) AS "% Occ"\n  , CAST(p.prod/NULLIF(n.bn,0) AS DOUBLE) AS "ADB"\n  , CAST(p.prod AS DOUBLE) AS "Prod Total"\n  , CAST(p.prod*0.18 AS DOUBLE) AS "Prod Extras"\nFROM p JOIN n USING(m)\nORDER BY p.m`;
-  const ctrlSQL=`WITH cy AS (SELECT m,month_name,SUM(production) prod FROM reservations r WHERE r.y=$CY GROUP BY m,month_name),\n     ly AS (SELECT m,SUM(production) prod FROM reservations r WHERE r.y=$LY GROUP BY m),\n     tg AS (SELECT m,SUM(target_value) tgt FROM targets t WHERE t.y=$CY AND t.metric='prod' GROUP BY m)\nSELECT cy.month_name AS "Mes"\n  , CAST(cy.prod AS DOUBLE) AS "Real"\n  , CAST(tg.tgt AS DOUBLE) AS "Objetivo"\n  , CAST((cy.prod-tg.tgt)/NULLIF(tg.tgt,0) AS DOUBLE) AS "Δ Obj"\n  , CAST(ly.prod AS DOUBLE) AS "Año ant."\n  , CAST((cy.prod-ly.prod)/NULLIF(ly.prod,0) AS DOUBLE) AS "YoY"\nFROM cy LEFT JOIN ly USING(m) LEFT JOIN tg USING(m)\nORDER BY cy.m`;
-  return { id:P("page"), name:"Executive Summary (PBI)", panel:{collapsed:false,orient:"horizontal"}, visuals:[
-    {id:P("sl_prop"),type:"slicer",dock:"panel",x:16,y:12,w:300,h:90,slTable:"properties",slColumn:"property_id",label:"Propiedad",slKind:"prop"},
-    {id:P("sl_q"),type:"slicer",dock:"panel",x:332,y:12,w:300,h:90,slTable:"calendar",slColumn:"q",label:"Trimestre",slKind:"distinct"},
-    {id:P("sl_month"),type:"slicer",dock:"panel",x:648,y:12,w:620,h:90,slTable:"reservations",slColumn:"m",label:"Mes (2026)",slKind:"month"},
-    txt("hdr",16,8,1256,56,`<div style="background:#1E3A5F;color:#fff;height:100%;border-radius:12px;display:flex;align-items:center;padding:0 20px;gap:14px"><div style="font-size:22px;font-weight:800;letter-spacing:.5px">BEYON<span style="color:#56B14E">DATA</span></div><div style="opacity:.55;font-size:12px">powered by</div><div style="margin-left:auto;font-size:19px;font-weight:700">Executive Summary · The Central House</div></div>`),
-    txt("s1",16,74,520,30,`<div style="color:#1E3A5F;font-weight:800;font-size:16px">YTD Annual KPIs</div>`),
-    K("occ","% Occupancy","% Occupancy","pct",true,`SELECT ${bnSub}/NULLIF(${daysSub},0) AS v`,xs[0],r1),
-    K("bn","Bednights","Bednights","int",false,`SELECT ${bnSub} AS v`,xs[1],r1),
-    K("adb","ADB","ADB","money",false,`SELECT ${prodSub}/NULLIF(${bnSub},0) AS v`,xs[2],r1),
-    K("revpab","RevPAB","RevPab","money",false,`SELECT ${prodSub}/NULLIF(${daysSub},0) AS v`,xs[3],r1),
-    K("prodt","Prod Total","ProdTotal","money",false,`SELECT ${prodSub} AS v`,xs[4],r1),
-    K("prodad","Prod Alojamiento","ProdAD","money",false,`SELECT ${prodSub}*0.82 AS v`,xs[5],r1),
-    K("prodex","Prod Extras","ProdExtras","money",false,`SELECT ${prodSub}*0.18 AS v`,xs[6],r1),
-    txt("s2",16,274,520,30,`<div style="color:#1E3A5F;font-weight:800;font-size:16px">YTD Annual KPIs · Extras</div>`),
-    K("epb","Extras / cama","ExtrasPerBed","money",false,`SELECT (${prodSub}*0.18)/NULLIF(${bnSub},0) AS v`,xs[0],r2),
-    K("fbpb","F&B / cama","FBPerBed","money",false,`SELECT (${prodSub}*0.10)/NULLIF(${bnSub},0) AS v`,xs[1],r2),
-    K("opb","Otros extras / cama","OtherExtraPerBed","money",false,`SELECT (${prodSub}*0.08)/NULLIF(${bnSub},0) AS v`,xs[2],r2),
-    K("bfp","% Desayuno","BreakfastPct","pct",true,`SELECT ${privSub}/NULLIF(${bnSub},0) AS v`,xs[3],r2),
-    txt("s3",16,472,620,30,`<div style="color:#1E3A5F;font-weight:800;font-size:16px">Pivot mensual · controlling</div>`),
-    {id:P("tbl"),type:"table",x:16,y:504,w:1256,h:360,title:"Métricas por mes (2026)",fmt:"money",zebra:true,sortable:true,totals:true,sql:tblSQL,cols:{"Bednights":{fmt:"int"},"% Occ":{fmt:"pct",heat:"teal"},"ADB":{fmt:"money"},"Prod Total":{fmt:"money",bar:true},"Prod Extras":{fmt:"money"}}},
-    {id:P("msel"),type:"metricgroup",x:16,y:876,w:1256,h:84,label:"Métrica (controlling)",selected:"prod",targets:[P("mbar")],chips:[
-      {id:"prod",label:"Producción"},{id:"res",label:"Reservas"},{id:"adr",label:"ADR"},{id:"pax",label:"Huéspedes"}]},
-    {id:P("mbar"),type:"bar",x:16,y:972,w:1256,h:256,title:"Serie mensual · según la métrica seleccionada",color:"#3D65A8",fmt:"int",dataLabels:"top",group:P("msel"),
-      metricSQL:{
-        prod:`SELECT month_name AS k, m AS ord, CAST(SUM(production) AS DOUBLE) AS v FROM reservations r WHERE r.y=$CY GROUP BY month_name, m ORDER BY m`,
-        res:`SELECT month_name AS k, m AS ord, CAST(COUNT(DISTINCT reservation_uid) AS DOUBLE) AS v FROM reservations r WHERE r.y=$CY GROUP BY month_name, m ORDER BY m`,
-        adr:`SELECT month_name AS k, m AS ord, CAST(SUM(production)/NULLIF(COUNT(DISTINCT reservation_uid),0) AS DOUBLE) AS v FROM reservations r WHERE r.y=$CY GROUP BY month_name, m ORDER BY m`,
-        pax:`SELECT month_name AS k, m AS ord, CAST(SUM(pax) AS DOUBLE) AS v FROM reservations r WHERE r.y=$CY GROUP BY month_name, m ORDER BY m`},
-      sql:`SELECT month_name AS k, m AS ord, CAST(SUM(production) AS DOUBLE) AS v FROM reservations r WHERE r.y=$CY GROUP BY month_name, m ORDER BY m`},
-    txt("s4",16,1252,900,30,`<div style="color:#1E3A5F;font-weight:800;font-size:16px">Controlling mensual · Producción — real vs objetivo vs año anterior</div>`),
-    {id:P("ctrl"),type:"table",x:16,y:1284,w:1256,h:452,title:"Controlling (2026)",fmt:"money",zebra:true,sortable:true,totals:true,sql:ctrlSQL,cols:{"Real":{fmt:"money",bar:true},"Objetivo":{fmt:"money"},"Δ Obj":{fmt:"pct",arrow:true},"Año ant.":{fmt:"money"},"YoY":{fmt:"pct",arrow:true}}},
-    txt("note",16,1748,1256,56,`<div style="color:#6B7A82;font-size:12px">Réplica de la página <b>Executive Summary</b> de Power BI (The Central House): cabecera, filtros, 7 KPIs YTD + 4 de extras, pivot mensual, <b>selector de métrica</b> y <b>bloque de controlling</b> (real vs objetivo vs año anterior, con ▲▼ y barras). Datos fake; las fórmulas son aproximaciones demostrativas.</div>`),
-  ]};}
-/* ═══ Réplica de "Análisis Ventas - Calendar" (The Central House) ═══
-   5 secciones: KPIs · Segmentación/canal · OTA/Corporate · Mercado emisor · Habitación/día.
-   Datos fake enriquecidos. Varias secciones usan un GRUPO DE MÉTRICA (como el "Metric
-   Selector" de PBI): el formato de número lo fija el visual (de momento entero). */
-function ventasPage(sfx){ sfx=sfx||""; const P=id=>"vt_"+id+sfx;
-  const txt=(id,x,y,w,h,html)=>({id:P(id),type:"text",x,y,w,h,title:"",html});
-  const band=(id,y,label,sub)=>txt(id,16,y,1256,34,`<div style="color:#1E3A5F;font-weight:800;font-size:16px">${label}${sub?` <span style="font-weight:500;color:#6B7A82;font-size:13px">· ${sub}</span>`:""}</div>`);
-  const K=(id,title,label,kind,isPct,cy,x,y,w)=>kpiCard({id:P(id),x,y,w:w||172,h:168,title,label,kind,isPct:!!isPct,sqlCY:cy,sqlTGT:`SELECT CAST(q.v*0.92 AS DOUBLE) AS v FROM (${cy}) q`});
-  const MG=(id,y,label,targets,sel)=>({id:P(id),type:"metricgroup",x:16,y,w:1256,h:70,label,selected:sel||"res",chips:CHIPS,targets:targets.map(P)});
-  // subconsultas de medida (sobre las CTE ya filtradas)
-  const prodS=`(SELECT CAST(SUM(production) AS DOUBLE) FROM reservations WHERE y=$YEAR)`,
-        resS=`(SELECT CAST(COUNT(DISTINCT reservation_uid) AS DOUBLE) FROM reservations WHERE y=$YEAR)`,
-        paxS=`(SELECT CAST(SUM(pax) AS DOUBLE) FROM reservations WHERE y=$YEAR)`,
-        bwS=`(SELECT CAST(AVG(booking_window) AS DOUBLE) FROM reservations WHERE y=$YEAR)`,
-        dirS=`(SELECT CAST(COUNT(DISTINCT reservation_uid) FILTER(WHERE channel_type='Directo') AS DOUBLE) FROM reservations WHERE y=$YEAR)`,
-        bnS=`(SELECT CAST(COUNT(*) AS DOUBLE) FROM nights WHERE y=$YEAR)`,
-        dayS=`(SELECT CAST(COUNT(DISTINCT stay_date) AS DOUBLE) FROM nights WHERE y=$YEAR)`,
-        bedS=`(SELECT CAST(SUM(beds) AS DOUBLE) FROM properties)`;
-  // grupos de métrica
-  const CHIPS=[{id:"prod",label:"Producción"},{id:"res",label:"Reservas"},{id:"bn",label:"Bednights"},{id:"pax",label:"Huéspedes"}];
-  const mR={prod:"CAST(SUM(r.production) AS DOUBLE)",res:"CAST(COUNT(DISTINCT r.reservation_uid) AS DOUBLE)",pax:"CAST(SUM(r.pax) AS DOUBLE)"};
-  const mgRes=(dim,extra)=>{ const w=extra?`\n  AND ${extra}`:""; const o=(f,meas)=>`SELECT ${dim} AS k, ${meas} AS v\nFROM ${f}\nWHERE r.y=$CY${w}\nGROUP BY ${dim}\nORDER BY v DESC`;
-    return {prod:o("reservations r",mR.prod),res:o("reservations r",mR.res),pax:o("reservations r",mR.pax),bn:o("reservations r JOIN nights n USING(reservation_uid)","CAST(COUNT(n.night_id) AS DOUBLE)")}; };
-  const mgMatC=(row,col,colOrd)=>{ const oc=colOrd?`, ${colOrd} AS colOrd`:""; const gb=colOrd?`, ${colOrd}`:""; const ob=colOrd?`, ${colOrd}`:`, ${col}`;
-    const o=(f,meas)=>`SELECT ${row} AS row, ${col} AS col${oc}, ${meas} AS v\nFROM ${f}\nWHERE r.y=$CY\nGROUP BY ${row}, ${col}${gb}\nORDER BY ${row}${ob}`;
-    return {prod:o("reservations r",mR.prod),res:o("reservations r",mR.res),pax:o("reservations r",mR.pax),bn:o("reservations r JOIN nights n USING(reservation_uid)","CAST(COUNT(n.night_id) AS DOUBLE)")}; };
-  const mgNig=(dim,ord)=>{ const os=ord?`, ${ord} AS ord`:""; const tail=ord?`GROUP BY ${dim}, ${ord}\nORDER BY ${ord}`:`GROUP BY ${dim}\nORDER BY v DESC`;
-    const o=meas=>`SELECT ${dim} AS k${os}, ${meas} AS v\nFROM nights n JOIN reservations r USING(reservation_uid)\nWHERE r.y=$CY\n${tail}`;
-    return {bn:o("CAST(COUNT(n.night_id) AS DOUBLE)"),prod:o("CAST(SUM(r.production) AS DOUBLE)"),res:o("CAST(COUNT(DISTINCT r.reservation_uid) AS DOUBLE)"),pax:o("CAST(SUM(r.pax) AS DOUBLE)")}; };
-  const mgMatNig=row=>{ const o=meas=>`SELECT ${row} AS row, n.month_name AS col, n.m AS colOrd, ${meas} AS v\nFROM nights n JOIN reservations r USING(reservation_uid)\nWHERE r.y=$CY\nGROUP BY ${row}, n.month_name, n.m\nORDER BY ${row}, n.m`;
-    return {bn:o("CAST(COUNT(n.night_id) AS DOUBLE)"),prod:o("CAST(SUM(r.production) AS DOUBLE)"),res:o("CAST(COUNT(DISTINCT r.reservation_uid) AS DOUBLE)"),pax:o("CAST(SUM(r.pax) AS DOUBLE)")}; };
-  const multiTable=(col,label,extra,geo)=>{ const w=extra?` AND ${extra}`:"";
-    return `WITH rr AS (SELECT ${col} d${geo?", MAX(market_group) mg":""}, COUNT(DISTINCT reservation_uid) res, SUM(production) prod FROM reservations WHERE y=$CY${w} GROUP BY ${col}),\n     nn AS (SELECT r.${col} d, COUNT(*) bn, COUNT(DISTINCT n.stay_date) dys FROM reservations r JOIN nights n USING(reservation_uid) WHERE r.y=$CY${w} GROUP BY r.${col})\nSELECT ${geo?'rr.mg AS "Mercado", ':""}rr.d AS "${label}"\n  , CAST(rr.res AS DOUBLE) AS "Reservas"\n  , CAST(rr.prod AS DOUBLE) AS "Prod Total"\n  , CAST(rr.prod*0.82 AS DOUBLE) AS "Prod Aloj."\n  , CAST(rr.prod*0.18 AS DOUBLE) AS "Extras"\n  , CAST(nn.bn AS DOUBLE) AS "Bednights"\n  , CAST(rr.prod/NULLIF(nn.bn,0) AS DOUBLE) AS "ADB"\n  , CAST(rr.prod/NULLIF(nn.dys*260.0,0) AS DOUBLE) AS "RevPab"\nFROM rr JOIN nn USING(d)\nORDER BY "Prod Total" DESC`; };
-  const mcols={"Reservas":{fmt:"int"},"Prod Total":{fmt:"money",bar:true},"Prod Aloj.":{fmt:"money"},"Extras":{fmt:"money"},"Bednights":{fmt:"int",heat:"teal"},"ADB":{fmt:"money"},"RevPab":{fmt:"money"}};
-  const xs7=[16,196,376,556,736,916,1096], xs6=[16,224,432,640,848,1056];
-  return { id:P("page"), name:"Análisis Ventas · Calendar (PBI)", panel:{collapsed:false,orient:"horizontal"}, visuals:[
-    // filtros de página (panel)
-    {id:P("sl_prop"),type:"slicer",dock:"panel",x:16,y:12,w:300,h:90,slTable:"properties",slColumn:"property_name",label:"Propiedad",slKind:"distinct"},
-    {id:P("sl_q"),type:"slicer",dock:"panel",x:332,y:12,w:240,h:90,slTable:"reservations",slColumn:"q",label:"Trimestre",slKind:"distinct"},
-    {id:P("sl_month"),type:"slicer",dock:"panel",x:588,y:12,w:560,h:90,slTable:"reservations",slColumn:"m",label:"Mes (2026)",slKind:"month"},
-    {id:P("sl_seg"),type:"slicer",dock:"panel",x:1160,y:12,w:220,h:90,slTable:"reservations",slColumn:"segment",label:"Segmento",slKind:"distinct"},
-    // cabecera
-    txt("hdr",16,8,1256,56,`<div style="background:#1E3A5F;color:#fff;height:100%;border-radius:12px;display:flex;align-items:center;padding:0 20px;gap:14px"><div style="font-size:22px;font-weight:800;letter-spacing:.5px">BEYON<span style="color:#56B14E">DATA</span></div><div style="opacity:.55;font-size:12px">powered by</div><div style="margin-left:auto;font-size:19px;font-weight:700">Análisis de Ventas · The Central House</div></div>`),
-    // ── Sección 1 · KPIs ──
-    band("b1",76,"YTD Annual KPIs","medidas anuales acumuladas"),
-    K("a1","% Ocupación","% Ocupación","pct",true,`SELECT ${bnS}/NULLIF(${bedS}*24.0,0) AS v`,xs7[0],112),
-    K("a2","Bednights","Bednights","int",false,`SELECT ${bnS} AS v`,xs7[1],112),
-    K("a3","ADB","ADB","money",false,`SELECT ${prodS}/NULLIF(${bnS},0) AS v`,xs7[2],112),
-    K("a4","RevPab","RevPab","money",false,`SELECT ${prodS}/NULLIF(${bedS}*24.0,0) AS v`,xs7[3],112),
-    K("a5","Prod Total","Prod Total","money",false,`SELECT ${prodS} AS v`,xs7[4],112),
-    K("a6","Prod Alojamiento","Prod Aloj.","money",false,`SELECT ${prodS}*0.82 AS v`,xs7[5],112),
-    K("a7","Prod Extras","Prod Extras","money",false,`SELECT ${prodS}*0.18 AS v`,xs7[6],112),
-    band("b2",280,"YTD Commercial KPIs","medidas comerciales"),
-    K("c1","Reservas","Reservas","int",false,`SELECT ${resS} AS v`,xs6[0],316,196),
-    K("c2","ADR","ADR","money",false,`SELECT ${prodS}/NULLIF(${resS},0) AS v`,xs6[1],316,196),
-    K("c3","Huéspedes","Huéspedes","int",false,`SELECT ${paxS} AS v`,xs6[2],316,196),
-    K("c4","Camas / reserva","Camas/res","num",false,`SELECT ${bnS}/NULLIF(${resS},0) AS v`,xs6[3],316,196),
-    K("c5","Booking window (días)","Book. window","num",false,`SELECT ${bwS} AS v`,xs6[4],316,196),
-    K("c6","% Directo","% Directo","pct",true,`SELECT ${dirS}/NULLIF(${resS},0) AS v`,xs6[5],316,196),
-    // ── Sección 2 · Segmentación y canal ──
-    band("b3",490,"Análisis de segmentación y canal","matrices + reparto — métrica conmutable"),
-    MG("mg2",528,"Métrica",["mx1","mx2","pie1","pie2"]),
-    {id:P("mx1"),type:"matrix",x:16,y:606,w:1256,h:300,title:"Subtipo de canal × mes",fmt:"int",heat:"teal",group:P("mg2"),metricSQL:mgMatC("r.channel_subtype","r.month_name","r.m"),sql:mgMatC("r.channel_subtype","r.month_name","r.m").res},
-    {id:P("mx2"),type:"matrix",x:16,y:914,w:1256,h:300,title:"Segmento × canal",fmt:"int",heat:"teal",group:P("mg2"),metricSQL:mgMatC("r.segment","r.channel"),sql:mgMatC("r.segment","r.channel").res},
-    {id:P("pie1"),type:"pie",x:16,y:1222,w:620,h:340,title:"Reparto por segmento",fmt:"int",palette:"multi",group:P("mg2"),metricSQL:mgRes("r.segment"),sql:mgRes("r.segment").res},
-    {id:P("pie2"),type:"pie",x:652,y:1222,w:620,h:340,title:"Reparto por canal",fmt:"int",palette:"multi",group:P("mg2"),metricSQL:mgRes("r.channel"),sql:mgRes("r.channel").res},
-    // ── Sección 3 · OTA y Corporate ──
-    band("b4",1590,"Análisis por OTA y Corporate","donuts conmutables + tablas multi-medida"),
-    MG("mg3",1628,"Métrica",["do1","do2"]),
-    {id:P("do1"),type:"donut",x:16,y:1706,w:620,h:360,title:"Reparto por OTA",fmt:"int",palette:"multi",group:P("mg3"),metricSQL:mgRes("r.ota","r.ota<>'—'"),sql:mgRes("r.ota","r.ota<>'—'").res},
-    {id:P("do2"),type:"donut",x:652,y:1706,w:620,h:360,title:"Reparto por corporación",fmt:"int",palette:"multi",group:P("mg3"),metricSQL:mgRes("r.corporation","r.corporation<>'—'"),sql:mgRes("r.corporation","r.corporation<>'—'").res},
-    {id:P("t_ota"),type:"table",x:16,y:2082,w:1256,h:320,title:"OTA · multi-medida",fmt:"money",zebra:true,sortable:true,totals:true,sql:multiTable("ota","OTA","ota<>'—'"),cols:mcols},
-    {id:P("t_corp"),type:"table",x:16,y:2414,w:1256,h:320,title:"Corporación · multi-medida",fmt:"money",zebra:true,sortable:true,totals:true,sql:multiTable("corporation","Corporación","corporation<>'—'"),cols:mcols},
-    // ── Sección 4 · Mercado emisor ──
-    band("b5",2766,"Mercado emisor de clientes","mapa por país + tabla por mercado/país"),
-    MG("mg4",2804,"Métrica",["map1"]),
-    {id:P("map1"),type:"map",x:16,y:2882,w:1256,h:440,title:"Mapa por país emisor",fmt:"int",colorScale:"teal",legend:true,vmType:"continuous",roam:true,group:P("mg4"),metricSQL:mgRes("r.country_name"),sql:mgRes("r.country_name").res},
-    {id:P("t_geo"),type:"table",x:16,y:3334,w:1256,h:420,title:"Mercado emisor · país",fmt:"money",zebra:true,sortable:true,totals:true,sql:multiTable("country_name","País",null,true),cols:mcols},
-    // ── Sección 5 · Habitación y día ──
-    band("b6",3786,"Análisis por habitación y día","categoría × mes + día de la semana"),
-    MG("mg5",3824,"Métrica",["mx3","barCat","barWd"],"bn"),
-    {id:P("mx3"),type:"matrix",x:16,y:3902,w:1256,h:300,title:"Categoría de habitación × mes",fmt:"int",heat:"teal",group:P("mg5"),metricSQL:mgMatNig("n.category_name"),sql:mgMatNig("n.category_name").bn},
-    {id:P("barCat"),type:"bar",x:16,y:4214,w:620,h:340,title:"Por categoría de habitación",fmt:"int",color:"#3D65A8",dataLabels:"top",group:P("mg5"),metricSQL:mgNig("n.category_name"),sql:mgNig("n.category_name").bn},
-    {id:P("barWd"),type:"bar",x:652,y:4214,w:620,h:340,title:"Por día de la semana",fmt:"int",color:"#1E3A5F",dataLabels:"top",group:P("mg5"),metricSQL:mgNig("n.weekday","n.wd"),sql:mgNig("n.weekday","n.wd").bn},
-    txt("note",16,4574,1256,40,`<div style="color:#6B7A82;font-size:12px">Datos fake enriquecidos. La métrica de cada sección se conmuta con su <b>grupo de métrica</b>; el formato de número lo fija el visual (entero). Cruces entre tablas vía JOIN; RevPab usa 260 camas totales como aproximación.</div>`),
-  ]};}
-/* =========================================================================
-   RÉPLICA TCH · 6 páginas del Power BI sobre datos fake del playground
-   Librería de medidas + generadores de página. (Añadido nov-2026)
-   ========================================================================= */
-
-/* Métricas del catálogo de controlling (CtrlRows del modelo TCH) mapeadas a los
-   datos fake. expr = columna calculada en la CTE mv (valores por y,m). agg = cómo
-   se totaliza (sum para aditivas, avg para ratios). */
-/* (TCH JS page-generators eliminados: el dashboard vive en Supabase bi_dashboards; se regeneran con bi-migration/.) */
-const TCH_MV=`WITH r AS (SELECT y,m, CAST(SUM(production) AS DOUBLE) prod, CAST(COUNT(DISTINCT reservation_uid) AS DOUBLE) res, CAST(SUM(pax) AS DOUBLE) pax FROM reservations GROUP BY y,m),
-  n AS (SELECT y,m, CAST(COUNT(*) AS DOUBLE) bn FROM nights GROUP BY y,m),
-  b AS (SELECT CAST(SUM(beds) AS DOUBLE) beds FROM properties),
-  mv AS (SELECT r.y, r.m, r.prod, r.res, r.pax, COALESCE(n.bn,0) bn, b.beds,
-      r.prod/NULLIF(n.bn,0) adb, n.bn/NULLIF(b.beds*2.0,0) occ, r.prod/NULLIF(b.beds*2.0,0) revpab,
-      n.bn/NULLIF(r.res,0) los, r.prod*0.15 prodex, r.prod prodacc
-    FROM r LEFT JOIN n ON r.y=n.y AND r.m=n.m CROSS JOIN b)`;
-
-/* escalar de una métrica para KPI cards (recalculada global, no suma de meses) */
-/* (TCH JS page-generators eliminados: el dashboard vive en Supabase bi_dashboards; se regeneran con bi-migration/.) */
-const TCH_CTRL_METRICS=[
- {key:'occ',    col:'occ',     label:'% Ocupación',       fmt:'pct', agg:'avg', sec:'Operación',  secord:1, mo:1,  tgt:true},
- {key:'bn',     col:'bn',      label:'Bednights',         fmt:'int', agg:'sum', sec:'Operación',  secord:1, mo:2,  tgt:true},
- {key:'adb',    col:'adb',     label:'ADB',               fmt:'eur', agg:'avg', sec:'Operación',  secord:1, mo:3,  tgt:true},
- {key:'revpab', col:'revpab',  label:'RevPAB',            fmt:'eur', agg:'avg', sec:'Operación',  secord:1, mo:4,  tgt:false},
- {key:'prodtot',col:'prod',    label:'Producción Total',  fmt:'keur',agg:'sum', sec:'Producción', secord:2, mo:5,  tgt:true},
- {key:'prodacc',col:'prodacc', label:'Producción Aloj.',  fmt:'keur',agg:'sum', sec:'Producción', secord:2, mo:6,  tgt:true},
- {key:'prodex', col:'prodex',  label:'Producción Extras', fmt:'keur',agg:'sum', sec:'Producción', secord:2, mo:7,  tgt:true},
- {key:'resci',  col:'res',     label:'Reservas',          fmt:'int', agg:'sum', sec:'Comercial',  secord:3, mo:8,  tgt:false},
- {key:'los',    col:'los',     label:'LOS (noches/res)',  fmt:'dec', agg:'avg', sec:'Comercial',  secord:3, mo:9,  tgt:false},
- {key:'pax',    col:'pax',     label:'Huéspedes',         fmt:'int', agg:'sum', sec:'Comercial',  secord:3, mo:10, tgt:false}
-];
-const TCH_LINES=[
- {kind:'ytd',    label:'YTD',         lo:1, needTgt:false},
- {kind:'lytd',   label:'LYTD',        lo:2, needTgt:false},
- {kind:'delta',  label:'Δ YoY',       lo:3, needTgt:false},
- {kind:'target', label:'Target',      lo:4, needTgt:true},
- {kind:'dtarget',label:'Δ vs Target', lo:5, needTgt:true}
-];
-function tchCtrlSQL(base){ base=base||TCH_MV;
-  const unions=TCH_CTRL_METRICS.map(m=>`SELECT y,m,'${m.key}' AS metric, ${m.col} AS val FROM mv`).join("\n    UNION ALL ");
-  const metVals=TCH_CTRL_METRICS.map(m=>`('${m.key}','${m.label.replace(/'/g,"''")}','${m.fmt}','${m.agg}','${m.sec}',${m.secord},${m.mo},${m.tgt?1:0})`).join(",");
-  const linVals=TCH_LINES.map(l=>`('${l.kind}','${l.label}',${l.lo},${l.needTgt?1:0})`).join(",");
-  const fv=x=>`CASE fmt WHEN 'pct' THEN replace(printf('%.1f',(${x})*100),'.',',')||'%' WHEN 'keur' THEN replace(printf('%.1f',(${x})/1000),'.',',')||' K€' WHEN 'meur' THEN replace(printf('%.1f',(${x})/1000000),'.',',')||' M€' WHEN 'eur' THEN replace(printf('%.1f',(${x})),'.',',')||' €' WHEN 'int' THEN printf('%d',CAST(ROUND(${x}) AS BIGINT)) WHEN 'dec' THEN replace(printf('%.2f',(${x})),'.',',') ELSE printf('%d',CAST(ROUND(${x}) AS BIGINT)) END`;
-  const fd=(a,b)=>`CASE WHEN (${a}) IS NULL OR (${b}) IS NULL THEN '' ELSE '<span style="font-weight:600;color:'||(CASE WHEN (${a})-(${b})>0 THEN '#1a7a3c' WHEN (${a})-(${b})<0 THEN '#c0392b' ELSE '#6d7683' END)||'">'||(CASE WHEN (${a})-(${b})>0 THEN '▲ ' WHEN (${a})-(${b})<0 THEN '▼ ' ELSE '' END)||(CASE WHEN fmt='pct' THEN replace(printf('%+.1f',((${a})-(${b}))*100),'.',',')||' p.p.' ELSE replace(printf('%+.1f',((${a})-(${b}))/NULLIF((${b}),0)*100),'.',',')||'%' END)||'</span>' END`;
-  const cell=`CASE kind WHEN 'ytd' THEN (CASE WHEN cy IS NULL THEN '' ELSE ${fv('cy')} END) WHEN 'lytd' THEN (CASE WHEN ly IS NULL THEN '' ELSE ${fv('ly')} END) WHEN 'target' THEN (CASE WHEN cy IS NULL THEN '' ELSE ${fv('cy*0.95')} END) WHEN 'delta' THEN ${fd('cy','ly')} WHEN 'dtarget' THEN ${fd('cy','cy*0.95')} END`;
-  const months=[1,2,3,4,5,6,7,8,9,10,11];
-  const mcols=months.map(x=>`MAX(CASE WHEN m=${x} THEN ${cell} END) AS m${x}`).join(",\n      ");
-  const tCY=`(CASE agg WHEN 'sum' THEN SUM(cy) ELSE AVG(cy) END)`, tLY=`(CASE agg WHEN 'sum' THEN SUM(ly) ELSE AVG(ly) END)`;
-  const totCell=`CASE kind WHEN 'ytd' THEN ${fv(tCY)} WHEN 'lytd' THEN ${fv(tLY)} WHEN 'target' THEN ${fv(tCY+'*0.95')} WHEN 'delta' THEN ${fd(tCY,tLY)} WHEN 'dtarget' THEN ${fd(tCY,tCY+'*0.95')} END`;
-  return `${base},
-  mvl AS (${unions}),
-  met AS (SELECT * FROM (VALUES ${metVals}) t(metric,label,fmt,agg,sec,secord,mo,tgt)),
-  lin AS (SELECT * FROM (VALUES ${linVals}) t(kind,line,lo,needtgt)),
-  cmm AS (SELECT metric, m, MAX(CASE WHEN y=$CY THEN val END) cy, MAX(CASE WHEN y=$LY THEN val END) ly FROM mvl WHERE m<=11 GROUP BY metric, m),
-  rws AS (SELECT me.metric, me.label, me.fmt, me.agg, me.sec, me.secord, me.mo, li.kind, li.line, li.lo FROM met me CROSS JOIN lin li WHERE li.needtgt=0 OR me.tgt=1),
-  grid AS (SELECT r.metric, r.label, r.fmt, r.agg, r.sec, r.secord, r.mo, r.kind, r.line, r.lo,
-      ${mcols},
-      ${totCell} AS total
-    FROM rws r LEFT JOIN cmm c ON c.metric=r.metric
-    GROUP BY r.metric, r.label, r.fmt, r.agg, r.sec, r.secord, r.mo, r.kind, r.line, r.lo)
-SELECT metric, kind, sec AS section,
-    CASE WHEN lo = MIN(lo) OVER (PARTITION BY metric) THEN 'first' ELSE 'sub' END AS rowcls,
-    CASE WHEN lo = MIN(lo) OVER (PARTITION BY metric) THEN label ELSE line END AS lbl,
-    label AS metric_label, line AS line_label, 13 AS cs,
-    CASE WHEN mo = MIN(mo) OVER (PARTITION BY sec) AND lo = MIN(lo) OVER (PARTITION BY metric) THEN '<tr class="ctsec"><td colspan="13">'||sec||'</td></tr>' ELSE '' END AS sechtml,
-    m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11, total
-FROM grid ORDER BY secord, mo, lo`;
-}
-const TCH_CTRL_HTML=`<style>
-  #ctwrap{font-family:'Segoe UI',Arial,sans-serif;font-size:12px;color:#1a1d24}
-  #ctwrap table{border-collapse:collapse;width:100%}
-  #ctwrap th{font-weight:600;color:#6d7683;text-align:right;padding:6px 8px;border-bottom:2px solid #d7dbe0;white-space:nowrap}
-  #ctwrap th:first-child{text-align:left}
-  #ctwrap td{padding:3px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid #f0f1f3}
-  #ctwrap td.lbl{text-align:left}
-  #ctwrap tr.ctr-first td.lbl{font-weight:700;color:#1e3a5f}
-  #ctwrap tr.ctr-sub td.lbl{color:#8a8f98;padding-left:22px}
-  #ctwrap tr.ctr-sub td{color:#6d7683}
-  #ctwrap td.tot{font-weight:700;background:#f7f9fc}
-  #ctwrap tr.ctsec td{border:0;padding:12px 8px 3px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#3D65A8;font-weight:700;text-align:left}
-</style>
-<div id="ctwrap">
-  <table>
-    <thead><tr><th></th><th>Ene</th><th>Feb</th><th>Mar</th><th>Abr</th><th>May</th><th>Jun</th><th>Jul</th><th>Ago</th><th>Sep</th><th>Oct</th><th>Nov</th><th>Total</th></tr></thead>
-    <tbody>
-    [[#rows]][[&sechtml]]<tr class="ctr-[[rowcls]]"><td class="lbl">[[&lbl]]</td><td>[[&m1]]</td><td>[[&m2]]</td><td>[[&m3]]</td><td>[[&m4]]</td><td>[[&m5]]</td><td>[[&m6]]</td><td>[[&m7]]</td><td>[[&m8]]</td><td>[[&m9]]</td><td>[[&m10]]</td><td>[[&m11]]</td><td class="tot">[[&total]]</td></tr>[[/rows]]
-    </tbody>
-  </table>
-</div>`;
-
-/* helpers de formato reutilizables (referencian la columna 'fmt') */
-/* (TCH JS page-generators eliminados: el dashboard vive en Supabase bi_dashboards; se regeneran con bi-migration/.) */
-const TCH_CALC4=[{value:'CurrentYear',label:'CurrentYear'},{value:'LastYear',label:'LastYear'},{value:'CY Cumulative',label:'CY Cumulative'},{value:'LY Cumulative',label:'LY Cumulative'}];
-const TCH_YTD2=[{value:'YTD',label:'YTD'},{value:'LYTD',label:'LYTD'}];
-const _MNm=`CASE m WHEN 1 THEN 'Ene' WHEN 2 THEN 'Feb' WHEN 3 THEN 'Mar' WHEN 4 THEN 'Abr' WHEN 5 THEN 'May' WHEN 6 THEN 'Jun' WHEN 7 THEN 'Jul' WHEN 8 THEN 'Ago' WHEN 9 THEN 'Sep' WHEN 10 THEN 'Oct' WHEN 11 THEN 'Nov' ELSE 'Dic' END`;
-/* (TCH JS page-generators eliminados: el dashboard vive en Supabase bi_dashboards; se regeneran con bi-migration/.) */
 function defaultDoc(){ return {pages:[{id:"pg_main",name:"Pagina 1",panel:{collapsed:false,orient:"horizontal"},visuals:[]}], active:0}; }
-/* Bednights = SUM(nights[BedsOccupied]) exacto como PBI: la columna beds_occupied se calcula
-   al cargar (bed_code_raw vacío -> rooms.beds_per_room de la master, si no -> 1). */
-const R_BED="beds_occupied", R_BEDn="n.beds_occupied";
-/* ===== Report de VALIDACIÓN sobre datos REALES (facts + masters) ===== */
-const RSQL_KPI=`WITH n AS (SELECT EXTRACT(year FROM CAST(stay_date AS DATE)) y, SUM(price) acc, SUM(${R_BED}) bn FROM nights GROUP BY 1),
-  x AS (SELECT EXTRACT(year FROM CAST(revenue_date AS DATE)) y, SUM(amount_gross) ext FROM extras WHERE is_cancelled=false AND is_passthrough=false GROUP BY 1),
-  r AS (SELECT EXTRACT(year FROM CAST(date_check_in AS TIMESTAMP)) y, COUNT(DISTINCT reservation_uid) res, SUM(person_count) pax FROM reservations WHERE status IN ('Checked out','Checked in','Confirmed') GROUP BY 1),
-  c AS (SELECT y, SUM(beds_cap) cap FROM capacity_month GROUP BY 1),
-  b AS (SELECT n.y, n.acc, n.bn, COALESCE(x.ext,0) ext, r.res, r.pax, c.cap FROM n LEFT JOIN x USING(y) LEFT JOIN r USING(y) LEFT JOIN c USING(y) WHERE n.y IN ($LY,$CY)),
-  p AS (SELECT metric, o, MAX(CASE WHEN y=$CY THEN v END) cy, MAX(CASE WHEN y=$LY THEN v END) ly FROM (
-  SELECT y,'Alojamiento €' AS metric, acc v, 1 o FROM b
-  UNION ALL SELECT y,'Extras €', ext,2 FROM b
-  UNION ALL SELECT y,'Producción Total €', acc+ext,3 FROM b
-  UNION ALL SELECT y,'Bed-nights', bn,4 FROM b
-  UNION ALL SELECT y,'Capacidad (bed-nights)', cap,5 FROM b
-  UNION ALL SELECT y,'Ocupación %', bn*100.0/NULLIF(cap,0),6 FROM b
-  UNION ALL SELECT y,'ADB €', acc/NULLIF(bn,0),7 FROM b
-  UNION ALL SELECT y,'Reservas', res,8 FROM b
-  UNION ALL SELECT y,'Huéspedes', pax,9 FROM b
-) t GROUP BY metric,o)
-SELECT metric AS "Medida", ROUND(ly,1) AS "2025", ROUND(cy,1) AS "2026", ROUND((cy-ly)/NULLIF(ly,0)*100,1) AS "Δ %" FROM p ORDER BY o`;
-const RSQL_MONTH=`WITH n AS (SELECT EXTRACT(month FROM CAST(stay_date AS DATE)) m, SUM(price) acc, SUM(${R_BED}) bn FROM nights WHERE EXTRACT(year FROM CAST(stay_date AS DATE))=$CY GROUP BY 1),
-  x AS (SELECT EXTRACT(month FROM CAST(revenue_date AS DATE)) m, SUM(amount_gross) ext FROM extras WHERE is_cancelled=false AND is_passthrough=false AND EXTRACT(year FROM CAST(revenue_date AS DATE))=$CY GROUP BY 1),
-  c AS (SELECT m, beds_cap cap FROM capacity_month WHERE y=$CY)
-SELECT CAST(n.m AS INTEGER) AS "Mes", CAST(n.bn AS BIGINT) AS "Bed-nights", ROUND(n.acc) AS "Alojamiento €", ROUND(COALESCE(x.ext,0)) AS "Extras €", ROUND(n.bn*100.0/NULLIF(c.cap,0),1) AS "Ocup %", ROUND(n.acc/NULLIF(n.bn,0),1) AS "ADB €"
-FROM n LEFT JOIN x USING(m) LEFT JOIN c ON c.m=n.m ORDER BY n.m`;
-const RSQL_MONTHBAR=`SELECT CAST(EXTRACT(month FROM CAST(stay_date AS DATE)) AS VARCHAR) AS k, EXTRACT(month FROM CAST(stay_date AS DATE)) AS ord, SUM(price) AS v FROM nights WHERE EXTRACT(year FROM CAST(stay_date AS DATE))=$CY GROUP BY 1,2 ORDER BY 2`;
-const RSQL_MIX=`SELECT category AS "Categoría", rooms AS "Nº habitaciones", beds AS "Nº camas" FROM room_mix ORDER BY beds DESC`;
-const RSQL_CAT=`WITH nn AS (SELECT COALESCE(rc.display_name,'(sin categoría)') d, SUM(${R_BEDn}) bn, SUM(n.price) acc FROM nights n LEFT JOIN room_categories rc ON rc.raw_value=n.room_category_raw WHERE EXTRACT(year FROM CAST(n.stay_date AS DATE))=$CY GROUP BY 1)
-SELECT d AS "Categoría", CAST(bn AS BIGINT) AS "Bed-nights", ROUND(acc) AS "Alojamiento €", ROUND(acc/NULLIF(bn,0),1) AS "ADB €" FROM nn ORDER BY bn DESC`;
-const RSQL_CATBAR=`WITH nn AS (SELECT COALESCE(rc.display_name,'(sin cat)') k, SUM(${R_BEDn}) v FROM nights n LEFT JOIN room_categories rc ON rc.raw_value=n.room_category_raw WHERE EXTRACT(year FROM CAST(n.stay_date AS DATE))=$CY GROUP BY 1) SELECT k, v FROM nn ORDER BY v DESC`;
-/* ===== Medidas REALES compartidas ===== */
-const R_yN="EXTRACT(year FROM CAST(stay_date AS DATE))", R_yR="EXTRACT(year FROM CAST(date_check_in AS TIMESTAMP))", R_ST="status IN ('Checked out','Checked in','Confirmed')";
-const R_accS=`(SELECT SUM(price) FROM nights WHERE ${R_yN}=$YEAR)`,
-      R_extS=`(SELECT SUM(amount_gross) FROM extras WHERE is_cancelled=false AND is_passthrough=false AND EXTRACT(year FROM CAST(revenue_date AS DATE))=$YEAR)`,
-      R_bnS=`(SELECT CAST(SUM(${R_BED}) AS DOUBLE) FROM nights WHERE ${R_yN}=$YEAR)`,
-      R_capS=`(SELECT CAST(SUM(beds_cap) AS DOUBLE) FROM capacity_month WHERE y=$YEAR)`,
-      R_resS=`(SELECT CAST(COUNT(DISTINCT reservation_uid) AS DOUBLE) FROM reservations WHERE ${R_ST} AND ${R_yR}=$YEAR)`,
-      R_paxS=`(SELECT CAST(SUM(person_count) AS DOUBLE) FROM reservations WHERE ${R_ST} AND ${R_yR}=$YEAR)`;
-
-/* ═══ Super KPI v2 · YTD / LYTD / Año completo (lógica de periodo 100% en SQL) ═══
-   - Número grande = YTD (año $CY hasta hoy; si $CY no es el año actual → año completo).
-   - Fila LYTD   = mismo periodo del año $LY (hasta hoy−1 año cuando $CY es el año en curso).
-   - Barra azul  = CY año completo vs LY año completo (100% = LY full year, delta con signo).
-   - A 31-dic: YTD==full y LYTD==LY full → la fila y la barra convergen (por construcción).
-   - Lee el CTE FILTRADO de cada tabla (nights, reservations…), NO main.*: así respeta los
-     slicers NO-calendario (estado, segmento, canal, propiedad) y, como hoy ninguna página
-     tiene slicer de fecha, mi predicado de año/YTD manda. OJO: si algún día se añade un
-     slicer de MES/AÑO a una página, habría que leer main.* aquí para no cortar el año/full. */
-const SK_CUT="($CY = EXTRACT(year FROM current_date))"; // ¿el año $CY es el año de hoy? (sólo entonces se corta YTD)
-const R_BEDexpr="beds_occupied";
-function skComp(c,yearTok,mode){ const w=["true"];
-  if(c.w)w.push("("+c.w+")");
-  if(c.monthly){ w.push(`y=${yearTok}`);
-    if(mode==="ytd")w.push(`(NOT ${SK_CUT} OR m <= EXTRACT(month FROM current_date))`);
-  }else{ const dc=`CAST(${c.d} AS DATE)`; w.push(`EXTRACT(year FROM ${dc})=${yearTok}`);
-    if(mode==="ytd"){ const asof=yearTok==="$CY"?"current_date":"(current_date - INTERVAL 1 YEAR)"; w.push(`(NOT ${SK_CUT} OR ${dc} <= ${asof})`); }
-  }
-  return `(SELECT ${c.agg} FROM ${c.t} WHERE ${w.join(" AND ")})`; }
-const skSum=a=>`(${a.join("+")})`, skRatio=a=>`(${a[0]}/NULLIF(${a[1]},0))`, skOne=a=>`(${a[0]})`;
-function skVal(m,yearTok,mode){ return m.combine(m.parts.map(c=>skComp(c,yearTok,mode))); }
-const SKC={
-  acc:{t:"nights",d:"stay_date",agg:"SUM(price)"},
-  bn: {t:"nights",d:"stay_date",agg:`SUM(${R_BEDexpr})`},
-  rn: {t:"nights",d:"stay_date",agg:"COUNT(DISTINCT (CAST(stay_date AS VARCHAR)||'|'||room_code_raw))"},
-  ext:{t:"extras",d:"revenue_date",agg:"SUM(amount_gross)",w:"is_cancelled=false AND is_passthrough=false"},
-  cap:{t:"capacity_month",monthly:true,agg:"SUM(beds_cap)"},
-  res:{t:"reservations",d:"booking_date",agg:"COUNT(DISTINCT reservation_uid)",w:R_ST},
-  pax:{t:"reservations",d:"booking_date",agg:"SUM(person_count)",w:R_ST},
-  bw: {t:"reservations",d:"booking_date",agg:"AVG(lead_time_days)",w:R_ST},
-  noOta:{t:"reservations",d:"booking_date",agg:"COUNT(DISTINCT reservation_uid) FILTER(WHERE segment_id<>'OTA')",w:R_ST}
-};
-const SK_METRICS={
-  occ:      {parts:[SKC.bn,SKC.cap],combine:skRatio,isPct:true,label:"% Ocupación"},
-  prodTotal:{parts:[SKC.acc,SKC.ext],combine:skSum,label:"Prod Total"},
-  prodAloj: {parts:[SKC.acc],combine:skOne,label:"Prod Aloj."},
-  prodExtras:{parts:[SKC.ext],combine:skOne,label:"Prod Extras"},
-  bednights:{parts:[SKC.bn],combine:skOne,label:"Bednights"},
-  roomnights:{parts:[SKC.rn],combine:skOne,label:"Roomnights"},
-  adb:      {parts:[SKC.acc,SKC.bn],combine:skRatio,label:"ADB"},
-  revpab:   {parts:[SKC.acc,SKC.cap],combine:skRatio,label:"RevPab"},
-  adr:      {parts:[SKC.acc,SKC.rn],combine:skRatio,label:"ADR"},
-  reservas: {parts:[SKC.res],combine:skOne,label:"Reservas"},
-  pax:      {parts:[SKC.pax],combine:skOne,label:"Huéspedes"},
-  camasRes: {parts:[SKC.bn,SKC.res],combine:skRatio,label:"Camas/res"},
-  bookWin:  {parts:[SKC.bw],combine:skOne,label:"Book. window"},
-  pctNoOta: {parts:[SKC.noOta,SKC.res],combine:skRatio,isPct:true,label:"% No-OTA"}
-};
-function superKpiSQL(key){ const m=SK_METRICS[key]; const isPct=!!m.isPct;
-  const cy=skVal(m,"$CY","ytd"), ly=skVal(m,"$LY","ytd"), cfy=skVal(m,"$CY","full"), lfy=skVal(m,"$LY","full");
-  const growth=isPct?"(cy-ly)":"(cy/NULLIF(ly,0)-1)";
-  const yoytxt=isPct?"replace(printf('%.1f', abs((cy-ly)*100)), '.', ',') || 'pp'":"replace(printf('%.1f%%', abs(cy/NULLIF(ly,0)-1)*100), '.', ',')";
-  const pcttgt=isPct?"(CASE WHEN (cy-tgt) >= 0 THEN '+' ELSE '' END) || replace(printf('%.1f', (cy-tgt)*100), '.', ',') || 'pp'":"replace(printf('%+.1f%%', (cy/NULLIF(tgt,0)-1)*100), '.', ',')";
-  const tgtcolor=isPct?"CASE WHEN (cy-tgt)*100 >= -1 THEN '#56B14E' WHEN (cy-tgt)*100 >= -3 THEN '#E0A800' ELSE '#A0453D' END":"CASE WHEN cy/NULLIF(tgt,0) > 0.96 THEN '#56B14E' WHEN cy/NULLIF(tgt,0) >= 0.9 THEN '#E0A800' ELSE '#A0453D' END";
-  const fypct=isPct?"(CASE WHEN (cfy-lfy) >= 0 THEN '+' ELSE '' END) || replace(printf('%.1f', (cfy-lfy)*100), '.', ',') || 'pp'":"replace(printf('%+.1f%%', (cfy/NULLIF(lfy,0)-1)*100), '.', ',')";
-  return `WITH v AS (\n  SELECT ${cy} AS cy, ${ly} AS ly, ${cfy} AS cfy, ${lfy} AS lfy, (0.95*${cfy}) AS tgt\n)\nSELECT\n    '${m.label.replace(/'/g,"''")}' AS lbl\n  , CAST(cy AS DOUBLE) AS cy\n  , CAST(ly AS DOUBLE) AS ly\n  , CAST(tgt AS DOUBLE) AS tgt\n  , CAST(cfy AS DOUBLE) AS fy\n  , ${yoytxt} AS yoytxt\n  , CASE WHEN ${growth} < 0 THEN '▼' ELSE '▲' END AS arrow\n  , CASE WHEN ${growth} < 0 THEN '#A0453D' ELSE '#56B14E' END AS yoycolor\n  , ${pcttgt} AS pcttgt\n  , ${tgtcolor} AS tgtcolor\n  , CASE ${tgtcolor} WHEN '#56B14E' THEN '#2F7A34' WHEN '#E0A800' THEN '#B7860B' ELSE '#A0453D' END AS tgttext\n  , CASE ${tgtcolor} WHEN '#56B14E' THEN '#E9F5EA' WHEN '#E0A800' THEN '#FCF3DA' ELSE '#FBECEA' END AS tgtbg\n  , CAST(LEAST(100, GREATEST(0, cy/NULLIF(tgt,0)*100)) AS INTEGER) AS barw\n  , CAST(LEAST(100, GREATEST(0, cfy/NULLIF(lfy,0)*100)) AS INTEGER) AS fybarw\n  , ${fypct} AS fypct\nFROM v`; }
-function superCard(o){ const m=SK_METRICS[o.key]; const fmt=m.isPct?"pct":(o.kind||"money"); return {
-  id:o.id,type:"html",x:o.x,y:o.y,w:o.w||172,h:168,title:o.title||m.label,html:SUPERKPI_HTML(fmt),sql:superKpiSQL(o.key)}; }
-/* Base mensual REAL con las MISMAS columnas que mv del controlling (prod=aloj+extras) */
-const REAL_MV=`WITH na AS (SELECT EXTRACT(year FROM CAST(stay_date AS DATE)) y, EXTRACT(month FROM CAST(stay_date AS DATE)) m, CAST(SUM(price) AS DOUBLE) acc, CAST(SUM(${R_BED}) AS DOUBLE) bn FROM nights GROUP BY 1,2),
-  xa AS (SELECT EXTRACT(year FROM CAST(revenue_date AS DATE)) y, EXTRACT(month FROM CAST(revenue_date AS DATE)) m, CAST(SUM(amount_gross) AS DOUBLE) ext FROM extras WHERE is_cancelled=false AND is_passthrough=false GROUP BY 1,2),
-  ra AS (SELECT EXTRACT(year FROM CAST(date_check_in AS TIMESTAMP)) y, EXTRACT(month FROM CAST(date_check_in AS TIMESTAMP)) m, CAST(COUNT(DISTINCT reservation_uid) AS DOUBLE) res, CAST(SUM(person_count) AS DOUBLE) pax FROM reservations WHERE status IN ('Checked out','Checked in','Confirmed') GROUP BY 1,2),
-  ca AS (SELECT y, m, CAST(beds_cap AS DOUBLE) cap FROM capacity_month),
-  mv AS (SELECT ca.y, ca.m, COALESCE(na.acc,0)+COALESCE(xa.ext,0) prod, COALESCE(ra.res,0) res, COALESCE(ra.pax,0) pax, COALESCE(na.bn,0) bn, ca.cap beds,
-      COALESCE(na.acc,0)/NULLIF(na.bn,0) adb, COALESCE(na.bn,0)/NULLIF(ca.cap,0) occ, COALESCE(na.acc,0)/NULLIF(ca.cap,0) revpab,
-      COALESCE(na.bn,0)/NULLIF(ra.res,0) los, COALESCE(xa.ext,0) prodex, COALESCE(na.acc,0) prodacc
-    FROM ca LEFT JOIN na ON na.y=ca.y AND na.m=ca.m LEFT JOIN xa ON xa.y=ca.y AND xa.m=ca.m LEFT JOIN ra ON ra.y=ca.y AND ra.m=ca.m)`;
-const R_hdr=t=>`<div style="background:#1E3A5F;color:#fff;height:100%;border-radius:12px;display:flex;align-items:center;padding:0 20px"><div style="font-size:21px;font-weight:700">${t}</div></div>`;
-const R_band=(id,y,l,s)=>({id,type:"text",x:16,y,w:1256,h:34,title:"",html:`<div style="color:#1E3A5F;font-weight:800;font-size:16px">${l}${s?` <span style="font-weight:500;color:#6B7A82;font-size:13px">· ${s}</span>`:""}</div>`});
-
-/* ===== Página REAL · Executive Summary (controlling fiel) ===== */
-function realExecSummary(){
-  const P=id=>"rex_"+id;
-  const K=(id,title,label,kind,isPct,cy,x,y,w)=>kpiCard({id:P(id),x,y,w:w||172,h:168,title,label,kind,isPct:!!isPct,sqlCY:cy,sqlTGT:`SELECT CAST(q.v*0.95 AS DOUBLE) AS v FROM (${cy}) q`});
-  const xs7=[16,196,376,556,736,916,1096];
-  return { id:"rexpg", name:"Executive Summary", panel:{collapsed:false,orient:"vertical"}, visuals:[
-    {id:P("hdr"),type:"text",x:16,y:8,w:1256,h:52,title:"",html:R_hdr("Executive Summary — The Central House · 2026 (datos reales)")},
-    R_band(P("b1"),72,"KPIs anuales","2026 vs 2025"),
-    superCard({id:P("a1"),key:"occ",x:xs7[0],y:108}),
-    superCard({id:P("a2"),key:"prodTotal",x:xs7[1],y:108}),
-    superCard({id:P("a3"),key:"prodAloj",x:xs7[2],y:108}),
-    superCard({id:P("a4"),key:"prodExtras",x:xs7[3],y:108}),
-    superCard({id:P("a5"),key:"bednights",kind:"int",x:xs7[4],y:108}),
-    superCard({id:P("a6"),key:"adb",x:xs7[5],y:108}),
-    superCard({id:P("a7"),key:"reservas",kind:"int",x:xs7[6],y:108}),
-    R_band(P("b2"),276,"Controlling","métrica × línea × mes · 2026 vs 2025 (como en Power BI)"),
-    {id:P("rf_line"),type:"resultfilter",x:16,y:314,w:620,h:64,label:"Línea",disp:"chips",selected:[],options:TCH_LINES.map(l=>({value:l.kind,label:l.label}))},
-    {id:P("rf_metric"),type:"resultfilter",x:650,y:314,w:620,h:64,label:"Métrica",disp:"list",selected:[],options:TCH_CTRL_METRICS.map(m=>({value:m.key,label:m.label}))},
-    {id:P("ctrl"),type:"html",x:16,y:390,w:1256,h:1180,title:"Controlling · métrica × línea × mes (datos reales)",
-      sql:tchCtrlSQL(REAL_MV), html:TCH_CTRL_HTML, post:"ctrl", rfilters:[{rf:P("rf_line"),col:"kind"},{rf:P("rf_metric"),col:"metric"}]}
-  ]};
-}
-
-/* ===== Página REAL · Properties Summary ===== */
-function realProperties(){
-  const P=id=>"rpr_"+id;
-  const propTable=`WITH na AS (SELECT property_id pid, SUM(price) acc, SUM(${R_BED}) bn FROM nights WHERE EXTRACT(year FROM CAST(stay_date AS DATE))=$CY GROUP BY 1),
-    xa AS (SELECT property_id pid, SUM(amount_gross) ext FROM extras WHERE is_cancelled=false AND is_passthrough=false AND EXTRACT(year FROM CAST(revenue_date AS DATE))=$CY GROUP BY 1),
-    ra AS (SELECT property_id pid, COUNT(DISTINCT reservation_uid) res, SUM(person_count) pax FROM reservations WHERE status IN ('Checked out','Checked in','Confirmed') AND EXTRACT(year FROM CAST(date_check_in AS TIMESTAMP))=$CY GROUP BY 1),
-    ca AS (SELECT SUM(beds_cap) cap FROM capacity_month WHERE y=$CY)
-  SELECT (CASE na.pid WHEN 'TCH_001' THEN 'The Central House' ELSE na.pid END) AS "Propiedad",
-    CAST(ROUND(na.acc+COALESCE(xa.ext,0)) AS DOUBLE) AS "Prod Total",
-    CAST(ROUND(na.acc) AS DOUBLE) AS "Prod Aloj.",
-    CAST(ROUND(COALESCE(xa.ext,0)) AS DOUBLE) AS "Extras",
-    CAST(na.bn AS BIGINT) AS "Bednights",
-    ROUND(na.bn*100.0/NULLIF(ca.cap,0),1) AS "Ocup %",
-    ROUND(na.acc/NULLIF(na.bn,0),1) AS "ADB €",
-    CAST(ra.res AS BIGINT) AS "Reservas",
-    CAST(ra.pax AS BIGINT) AS "Huéspedes"
-  FROM na LEFT JOIN xa ON xa.pid=na.pid LEFT JOIN ra ON ra.pid=na.pid CROSS JOIN ca ORDER BY "Prod Total" DESC`;
-  const pcols={"Prod Total":{fmt:"money",bar:true},"Prod Aloj.":{fmt:"money"},"Extras":{fmt:"money"},"Bednights":{fmt:"int",heat:"teal"},"Ocup %":{fmt:"num"},"ADB €":{fmt:"num"},"Reservas":{fmt:"int"},"Huéspedes":{fmt:"int"}};
-  return { id:"rprpg", name:"Properties Summary", panel:{collapsed:false,orient:"vertical"}, visuals:[
-    {id:P("hdr"),type:"text",x:16,y:8,w:1256,h:52,title:"",html:R_hdr("Properties Summary — The Central House · 2026 (datos reales)")},
-    R_band(P("b1"),72,"Resumen por propiedad","YTD 2026 (TCH es una sola propiedad)"),
-    {id:P("t1"),type:"table",x:16,y:108,w:1256,h:200,title:"Resumen por propiedad",fmt:"num",zebra:true,totals:true,sql:propTable,cols:pcols},
-    R_band(P("b2"),320,"Controlling","métrica × línea × mes · 2026 vs 2025"),
-    {id:P("rf_line"),type:"resultfilter",x:16,y:358,w:620,h:64,label:"Línea",disp:"chips",selected:[],options:TCH_LINES.map(l=>({value:l.kind,label:l.label}))},
-    {id:P("rf_metric"),type:"resultfilter",x:650,y:358,w:620,h:64,label:"Métrica",disp:"list",selected:[],options:TCH_CTRL_METRICS.map(m=>({value:m.key,label:m.label}))},
-    {id:P("ctrl"),type:"html",x:16,y:434,w:1256,h:1180,title:"Controlling · métrica × línea × mes (datos reales)",
-      sql:tchCtrlSQL(REAL_MV), html:TCH_CTRL_HTML, post:"ctrl", rfilters:[{rf:P("rf_line"),col:"kind"},{rf:P("rf_metric"),col:"metric"}]}
-  ]};
-}
-
-/* ===== Página REAL · Análisis Ventas - Rooms (noches/categorías) ===== */
-function realVentasRooms(){
-  const P=id=>"rvr_"+id;
-  const K=(id,title,label,kind,isPct,cy,x,y,w)=>kpiCard({id:P(id),x,y,w:w||172,h:168,title,label,kind,isPct:!!isPct,sqlCY:cy,sqlTGT:`SELECT CAST(q.v*0.95 AS DOUBLE) AS v FROM (${cy}) q`});
-  const JN="nights n JOIN reservations r ON r.reservation_uid=n.reservation_uid LEFT JOIN room_categories rc ON rc.raw_value=n.room_category_raw";
-  const NW="EXTRACT(year FROM CAST(n.stay_date AS DATE))=$CY";
-  const mN={bn:`CAST(SUM(${R_BEDn}) AS DOUBLE)`,prod:"CAST(SUM(n.price) AS DOUBLE)",res:"CAST(COUNT(DISTINCT n.reservation_uid) AS DOUBLE)",pax:"CAST(SUM(r.person_count) AS DOUBLE)"};
-  const MST="CASE EXTRACT(month FROM CAST(n.stay_date AS DATE)) WHEN 1 THEN 'Ene' WHEN 2 THEN 'Feb' WHEN 3 THEN 'Mar' WHEN 4 THEN 'Abr' WHEN 5 THEN 'May' WHEN 6 THEN 'Jun' WHEN 7 THEN 'Jul' WHEN 8 THEN 'Ago' WHEN 9 THEN 'Sep' WHEN 10 THEN 'Oct' WHEN 11 THEN 'Nov' ELSE 'Dic' END";
-  const ndim=(dim,ord)=>{ const os=ord?`, ${ord} AS ord`:""; const tail=ord?`GROUP BY ${dim}, ${ord}\nORDER BY ${ord}`:`GROUP BY ${dim}\nORDER BY v DESC`;
-    const o=m=>`SELECT ${dim} AS k${os}, ${mN[m]} AS v\nFROM ${JN}\nWHERE ${NW}\n${tail}`; const r={}; for(const k in mN)r[k]=o(k); return r; };
-  const nmat=row=>{ const o=m=>`SELECT ${row} AS row, ${MST} AS col, EXTRACT(month FROM CAST(n.stay_date AS DATE)) AS colOrd, ${mN[m]} AS v\nFROM ${JN}\nWHERE ${NW}\nGROUP BY ${row}, ${MST}, EXTRACT(month FROM CAST(n.stay_date AS DATE))\nORDER BY ${row}, 3`; const r={}; for(const k in mN)r[k]=o(k); return r; };
-  const CAT="COALESCE(rc.display_name,'(otros)')";
-  const catTable=`WITH nn AS (SELECT ${CAT} d, SUM(${R_BEDn}) bn, SUM(n.price) acc, COUNT(DISTINCT n.reservation_uid) res FROM ${JN} WHERE ${NW} GROUP BY 1)
-SELECT d AS "Categoría", CAST(bn AS BIGINT) AS "Bednights", CAST(res AS BIGINT) AS "Reservas", CAST(ROUND(acc) AS DOUBLE) AS "Prod Aloj. €", ROUND(acc/NULLIF(bn,0),1) AS "ADB €" FROM nn ORDER BY bn DESC`;
-  const mcols={"Bednights":{fmt:"int",heat:"teal"},"Reservas":{fmt:"int"},"Prod Aloj. €":{fmt:"money",bar:true},"ADB €":{fmt:"num"}};
-  const CHIPS=[{id:"bn",label:"Bednights"},{id:"prod",label:"Prod Aloj."},{id:"res",label:"Reservas"},{id:"pax",label:"Huéspedes"}];
-  const MG=(id,y,label,targets,sel)=>({id:P(id),type:"metricgroup",x:16,y,w:1256,h:70,label,selected:sel||"bn",chips:CHIPS,targets:targets.map(P)});
-  const xs6=[16,224,432,640,848,1056];
-  return { id:"rvrpg", name:"Análisis Ventas · Rooms", panel:{collapsed:false,orient:"vertical"}, visuals:[
-    {id:P("sl_st"),type:"slicer",dock:"panel",x:16,y:12,w:260,h:90,slTable:"reservations",slColumn:"status",label:"Estado"},
-    {id:P("hdr"),type:"text",x:16,y:8,w:1256,h:52,title:"",html:R_hdr("Análisis de Ventas · Habitaciones — The Central House · 2026 (datos reales)")},
-    R_band(P("b1"),72,"KPIs de habitaciones","2026 vs 2025"),
-    superCard({id:P("a1"),key:"occ",x:xs6[0],y:108,w:196}),
-    superCard({id:P("a2"),key:"bednights",kind:"int",x:xs6[1],y:108,w:196}),
-    superCard({id:P("a3"),key:"adb",x:xs6[2],y:108,w:196}),
-    superCard({id:P("a4"),key:"revpab",x:xs6[3],y:108,w:196}),
-    superCard({id:P("a5"),key:"prodAloj",x:xs6[4],y:108,w:196}),
-    superCard({id:P("a6"),key:"reservas",kind:"int",x:xs6[5],y:108,w:196}),
-    R_band(P("b2"),286,"Por categoría","multi-medida · 2026"),
-    {id:P("t1"),type:"table",x:16,y:324,w:1256,h:280,title:"Categorías · KPIs",fmt:"num",zebra:true,sortable:true,totals:true,sql:catTable,cols:mcols},
-    R_band(P("b3"),618,"Categoría × mes / día","métrica conmutable"),
-    MG("mg",656,"Métrica",["mx","barCat","barWd"]),
-    {id:P("mx"),type:"matrix",x:16,y:734,w:1256,h:300,title:"Categoría × mes",fmt:"int",heat:"teal",group:P("mg"),metricSQL:nmat(CAT),sql:nmat(CAT).bn},
-    {id:P("barCat"),type:"bar",x:16,y:1046,w:620,h:340,title:"Por categoría",fmt:"int",color:"#3D65A8",dataLabels:"top",group:P("mg"),metricSQL:ndim(CAT),sql:ndim(CAT).bn},
-    {id:P("barWd"),type:"bar",x:652,y:1046,w:620,h:340,title:"Por día de la semana",fmt:"int",color:"#1E3A5F",dataLabels:"top",group:P("mg"),metricSQL:ndim("dayname(CAST(n.stay_date AS DATE))","isodow(CAST(n.stay_date AS DATE))"),sql:ndim("dayname(CAST(n.stay_date AS DATE))","isodow(CAST(n.stay_date AS DATE))").bn}
-  ]};
-}
-
-/* ===== Página REAL · Análisis Ventas - Calendar (fiel al PBI, datos reales) ===== */
-function realVentasCal(){
-  const P=id=>"rvc_"+id;
-  const txt=(id,x,y,w,h,html)=>({id:P(id),type:"text",x,y,w,h,title:"",html});
-  const band=(id,y,l,s)=>txt(id,16,y,1256,34,`<div style="color:#1E3A5F;font-weight:800;font-size:16px">${l}${s?` <span style="font-weight:500;color:#6B7A82;font-size:13px">· ${s}</span>`:""}</div>`);
-  const K=(id,title,label,kind,isPct,cy,x,y,w)=>kpiCard({id:P(id),x,y,w:w||172,h:168,title,label,kind,isPct:!!isPct,sqlCY:cy,sqlTGT:`SELECT CAST(q.v*0.95 AS DOUBLE) AS v FROM (${cy}) q`});
-  // ── escalares para KPI (year = $YEAR) ──
-  const yN="EXTRACT(year FROM CAST(stay_date AS DATE))", yR="EXTRACT(year FROM CAST(date_check_in AS TIMESTAMP))", REAL_ST="status IN ('Checked out','Checked in','Confirmed')";
-  const accS=`(SELECT SUM(price) FROM nights WHERE ${yN}=$YEAR)`,
-        extS=`(SELECT SUM(amount_gross) FROM extras WHERE is_cancelled=false AND is_passthrough=false AND EXTRACT(year FROM CAST(revenue_date AS DATE))=$YEAR)`,
-        bnS=`(SELECT CAST(SUM(beds_occupied) AS DOUBLE) FROM nights WHERE ${yN}=$YEAR)`,
-        capS=`(SELECT CAST(SUM(beds_cap) AS DOUBLE) FROM capacity_month WHERE y=$YEAR)`,
-        resS=`(SELECT CAST(COUNT(DISTINCT reservation_uid) AS DOUBLE) FROM reservations WHERE ${REAL_ST} AND ${yR}=$YEAR)`,
-        paxS=`(SELECT CAST(SUM(person_count) AS DOUBLE) FROM reservations WHERE ${REAL_ST} AND ${yR}=$YEAR)`,
-        bwS=`(SELECT CAST(AVG(lead_time_days) AS DOUBLE) FROM reservations WHERE ${REAL_ST} AND ${yR}=$YEAR)`,
-        dirS=`(SELECT CAST(COUNT(DISTINCT reservation_uid) FILTER(WHERE segment_id<>'OTA') AS DOUBLE) FROM reservations WHERE ${REAL_ST} AND ${yR}=$YEAR)`;
-  // ── nivel reserva (con ingreso) ──
-  const RVC=`rev AS (SELECT reservation_uid, SUM(price) acc, SUM(${R_BED}) bn FROM nights GROUP BY 1), extr AS (SELECT reservation_uid, SUM(amount_gross) ext FROM extras WHERE is_cancelled=false AND is_passthrough=false GROUP BY 1)`;
-  const JR="reservations r LEFT JOIN rev ON rev.reservation_uid=r.reservation_uid LEFT JOIN extr ON extr.reservation_uid=r.reservation_uid";
-  const RW="r.status IN ('Checked out','Checked in','Confirmed') AND EXTRACT(year FROM CAST(r.date_check_in AS TIMESTAMP))=$CY";
-  const mR={prod:"CAST(SUM(COALESCE(rev.acc,0)+COALESCE(extr.ext,0)) AS DOUBLE)",res:"CAST(COUNT(DISTINCT r.reservation_uid) AS DOUBLE)",bn:"CAST(SUM(COALESCE(rev.bn,0)) AS DOUBLE)",pax:"CAST(SUM(r.person_count) AS DOUBLE)"};
-  const MCI="CASE EXTRACT(month FROM CAST(r.date_check_in AS TIMESTAMP)) WHEN 1 THEN 'Ene' WHEN 2 THEN 'Feb' WHEN 3 THEN 'Mar' WHEN 4 THEN 'Abr' WHEN 5 THEN 'May' WHEN 6 THEN 'Jun' WHEN 7 THEN 'Jul' WHEN 8 THEN 'Ago' WHEN 9 THEN 'Sep' WHEN 10 THEN 'Oct' WHEN 11 THEN 'Nov' ELSE 'Dic' END";
-  const MCIo="EXTRACT(month FROM CAST(r.date_check_in AS TIMESTAMP))";
-  const rdim=(dim,extra)=>{ const w=extra?` AND ${extra}`:""; const o=m=>`WITH ${RVC}\nSELECT ${dim} AS k, ${mR[m]} AS v\nFROM ${JR}\nWHERE ${RW}${w} AND ${dim} IS NOT NULL\nGROUP BY ${dim}\nORDER BY v DESC`;
-    const r={}; for(const k in mR)r[k]=o(k); return r; };
-  const rmat=(row,col,colOrd)=>{ const oc=colOrd?`, ${colOrd} AS colOrd`:""; const gb=colOrd?`, ${colOrd}`:""; const ob=colOrd?`, ${colOrd}`:`, ${col}`;
-    const o=m=>`WITH ${RVC}\nSELECT ${row} AS row, ${col} AS col${oc}, ${mR[m]} AS v\nFROM ${JR}\nWHERE ${RW} AND ${row} IS NOT NULL\nGROUP BY ${row}, ${col}${gb}\nORDER BY ${row}${ob}`;
-    const r={}; for(const k in mR)r[k]=o(k); return r; };
-  // ── nivel noche (categoría/día) ──
-  const JN="nights n JOIN reservations r ON r.reservation_uid=n.reservation_uid LEFT JOIN room_categories rc ON rc.raw_value=n.room_category_raw";
-  const NW="EXTRACT(year FROM CAST(n.stay_date AS DATE))=$CY";
-  const mN={bn:`CAST(SUM(${R_BEDn}) AS DOUBLE)`,prod:"CAST(SUM(n.price) AS DOUBLE)",res:"CAST(COUNT(DISTINCT n.reservation_uid) AS DOUBLE)",pax:"CAST(SUM(r.person_count) AS DOUBLE)"};
-  const MST="CASE EXTRACT(month FROM CAST(n.stay_date AS DATE)) WHEN 1 THEN 'Ene' WHEN 2 THEN 'Feb' WHEN 3 THEN 'Mar' WHEN 4 THEN 'Abr' WHEN 5 THEN 'May' WHEN 6 THEN 'Jun' WHEN 7 THEN 'Jul' WHEN 8 THEN 'Ago' WHEN 9 THEN 'Sep' WHEN 10 THEN 'Oct' WHEN 11 THEN 'Nov' ELSE 'Dic' END";
-  const ndim=(dim,ord)=>{ const os=ord?`, ${ord} AS ord`:""; const tail=ord?`GROUP BY ${dim}, ${ord}\nORDER BY ${ord}`:`GROUP BY ${dim}\nORDER BY v DESC`;
-    const o=m=>`SELECT ${dim} AS k${os}, ${mN[m]} AS v\nFROM ${JN}\nWHERE ${NW}\n${tail}`; const r={}; for(const k in mN)r[k]=o(k); return r; };
-  const nmat=row=>{ const o=m=>`SELECT ${row} AS row, ${MST} AS col, EXTRACT(month FROM CAST(n.stay_date AS DATE)) AS colOrd, ${mN[m]} AS v\nFROM ${JN}\nWHERE ${NW}\nGROUP BY ${row}, ${MST}, EXTRACT(month FROM CAST(n.stay_date AS DATE))\nORDER BY ${row}, 3`; const r={}; for(const k in mN)r[k]=o(k); return r; };
-  // ── tablas multi-medida (OTA/corp/país) ──
-  const mtab=(col,label,extra)=>{ const w=extra?` AND ${extra}`:"";
-    return `WITH ${RVC}, agg AS (SELECT ${col} d, COUNT(DISTINCT r.reservation_uid) res, SUM(COALESCE(rev.acc,0)) acc, SUM(COALESCE(extr.ext,0)) ext, SUM(COALESCE(rev.bn,0)) bn FROM ${JR} WHERE ${RW}${w} AND ${col} IS NOT NULL GROUP BY ${col})\nSELECT d AS "${label}", CAST(res AS DOUBLE) AS "Reservas", CAST(acc+ext AS DOUBLE) AS "Prod Total", CAST(acc AS DOUBLE) AS "Prod Aloj.", CAST(ext AS DOUBLE) AS "Extras", CAST(bn AS DOUBLE) AS "Bednights", CAST(acc/NULLIF(bn,0) AS DOUBLE) AS "ADB"\nFROM agg ORDER BY "Prod Total" DESC`; };
-  const mcols={"Reservas":{fmt:"int"},"Prod Total":{fmt:"money",bar:true},"Prod Aloj.":{fmt:"money"},"Extras":{fmt:"money"},"Bednights":{fmt:"int",heat:"teal"},"ADB":{fmt:"money"}};
-  const CHIPS=[{id:"prod",label:"Producción"},{id:"res",label:"Reservas"},{id:"bn",label:"Bednights"},{id:"pax",label:"Huéspedes"}];
-  const MG=(id,y,label,targets,sel)=>({id:P(id),type:"metricgroup",x:16,y,w:1256,h:70,label,selected:sel||"prod",chips:CHIPS,targets:targets.map(P)});
-  const xs7=[16,196,376,556,736,916,1096], xs6=[16,224,432,640,848,1056];
-  return { id:"rvcpg", name:"Análisis Ventas · Calendar", panel:{collapsed:false,orient:"horizontal"}, visuals:[
-    {id:P("sl_q"),type:"slicer",dock:"panel",x:16,y:12,w:240,h:90,slTable:"reservations",slColumn:"status",label:"Estado"},
-    {id:P("sl_seg"),type:"slicer",dock:"panel",x:272,y:12,w:240,h:90,slTable:"reservations",slColumn:"segment_id",label:"Segmento"},
-    {id:P("sl_src"),type:"slicer",dock:"panel",x:528,y:12,w:300,h:90,slTable:"reservations",slColumn:"reservation_source",label:"Canal"},
-    txt("hdr",16,8,1256,56,`<div style="background:#1E3A5F;color:#fff;height:100%;border-radius:12px;display:flex;align-items:center;padding:0 20px;gap:14px"><div style="font-size:22px;font-weight:800;letter-spacing:.5px">BEYON<span style="color:#56B14E">DATA</span></div><div style="opacity:.55;font-size:12px">powered by</div><div style="margin-left:auto;font-size:19px;font-weight:700">Análisis de Ventas · The Central House · 2026 (datos reales)</div></div>`),
-    band("b1",76,"KPIs anuales","2026 vs 2025 · año completo"),
-    superCard({id:P("a1"),key:"occ",x:xs7[0],y:112}),
-    superCard({id:P("a2"),key:"bednights",kind:"int",x:xs7[1],y:112}),
-    superCard({id:P("a3"),key:"adb",x:xs7[2],y:112}),
-    superCard({id:P("a4"),key:"revpab",x:xs7[3],y:112}),
-    superCard({id:P("a5"),key:"prodTotal",x:xs7[4],y:112}),
-    superCard({id:P("a6"),key:"prodAloj",x:xs7[5],y:112}),
-    superCard({id:P("a7"),key:"prodExtras",x:xs7[6],y:112}),
-    band("b2",280,"KPIs comerciales",""),
-    superCard({id:P("c1"),key:"reservas",kind:"int",x:xs6[0],y:316,w:196}),
-    superCard({id:P("c2"),key:"adr",title:"ADR (aloj/roomnight)",x:xs6[1],y:316,w:196}),
-    superCard({id:P("c3"),key:"pax",kind:"int",x:xs6[2],y:316,w:196}),
-    superCard({id:P("c4"),key:"camasRes",kind:"num",title:"Camas / reserva",x:xs6[3],y:316,w:196}),
-    superCard({id:P("c5"),key:"bookWin",kind:"num",title:"Booking window (días)",x:xs6[4],y:316,w:196}),
-    superCard({id:P("c6"),key:"pctNoOta",x:xs6[5],y:316,w:196}),
-    band("b3",490,"Segmentación y canal","matrices + reparto · métrica conmutable"),
-    MG("mg2",528,"Métrica",["mx1","mx2","pie1","pie2"]),
-    {id:P("mx1"),type:"matrix",x:16,y:606,w:1256,h:300,title:"Canal × mes (check-in)",fmt:"int",heat:"teal",group:P("mg2"),metricSQL:rmat("r.reservation_source",MCI,MCIo),sql:rmat("r.reservation_source",MCI,MCIo).prod},
-    {id:P("mx2"),type:"matrix",x:16,y:914,w:1256,h:300,title:"Segmento × canal",fmt:"int",heat:"teal",group:P("mg2"),metricSQL:rmat("r.segment_id","r.reservation_source"),sql:rmat("r.segment_id","r.reservation_source").prod},
-    {id:P("pie1"),type:"pie",x:16,y:1222,w:620,h:340,title:"Reparto por segmento",fmt:"money",palette:"multi",group:P("mg2"),metricSQL:rdim("r.segment_id"),sql:rdim("r.segment_id").prod},
-    {id:P("pie2"),type:"pie",x:652,y:1222,w:620,h:340,title:"Reparto por canal",fmt:"money",palette:"multi",group:P("mg2"),metricSQL:rdim("r.reservation_source"),sql:rdim("r.reservation_source").prod},
-    band("b4",1590,"OTA y Corporate","donuts conmutables + tablas multi-medida"),
-    MG("mg3",1628,"Métrica",["do1","do2"]),
-    {id:P("do1"),type:"donut",x:16,y:1706,w:620,h:360,title:"Reparto por OTA",fmt:"money",palette:"multi",group:P("mg3"),metricSQL:rdim("r.ota"),sql:rdim("r.ota").prod},
-    {id:P("do2"),type:"donut",x:652,y:1706,w:620,h:360,title:"Reparto por corporación",fmt:"money",palette:"multi",group:P("mg3"),metricSQL:rdim("r.corporation"),sql:rdim("r.corporation").prod},
-    {id:P("t_ota"),type:"table",x:16,y:2082,w:1256,h:320,title:"OTA · multi-medida",fmt:"money",zebra:true,sortable:true,totals:true,sql:mtab("ota","OTA"),cols:mcols},
-    {id:P("t_corp"),type:"table",x:16,y:2414,w:1256,h:320,title:"Corporación · multi-medida",fmt:"money",zebra:true,sortable:true,totals:true,sql:mtab("corporation","Corporación"),cols:mcols},
-    band("b5",2766,"Mercado emisor","mapa por país + tabla por país"),
-    MG("mg4",2804,"Métrica",["map1"]),
-    {id:P("map1"),type:"map",x:16,y:2882,w:1256,h:440,title:"Mapa por país emisor",fmt:"money",colorScale:"teal",legend:true,vmType:"continuous",roam:true,group:P("mg4"),metricSQL:rdim("r.client_country"),sql:rdim("r.client_country").prod},
-    {id:P("t_geo"),type:"table",x:16,y:3334,w:1256,h:420,title:"Mercado emisor · país",fmt:"money",zebra:true,sortable:true,totals:true,sql:mtab("client_country","País"),cols:mcols},
-    band("b6",3786,"Habitación y día","categoría × mes + día de la semana"),
-    MG("mg5",3824,"Métrica",["mx3","barCat","barWd"],"bn"),
-    {id:P("mx3"),type:"matrix",x:16,y:3902,w:1256,h:300,title:"Categoría × mes (noche)",fmt:"int",heat:"teal",group:P("mg5"),metricSQL:nmat("COALESCE(rc.display_name,'(otros)')"),sql:nmat("COALESCE(rc.display_name,'(otros)')").bn},
-    {id:P("barCat"),type:"bar",x:16,y:4214,w:620,h:340,title:"Por categoría",fmt:"int",color:"#3D65A8",dataLabels:"top",group:P("mg5"),metricSQL:ndim("COALESCE(rc.display_name,'(otros)')"),sql:ndim("COALESCE(rc.display_name,'(otros)')").bn},
-    {id:P("barWd"),type:"bar",x:652,y:4214,w:620,h:340,title:"Por día de la semana",fmt:"int",color:"#1E3A5F",dataLabels:"top",group:P("mg5"),metricSQL:ndim("dayname(CAST(n.stay_date AS DATE))","isodow(CAST(n.stay_date AS DATE))"),sql:ndim("dayname(CAST(n.stay_date AS DATE))","isodow(CAST(n.stay_date AS DATE))").bn},
-    txt("note",16,4574,1256,40,`<div style="color:#6B7A82;font-size:12px">Datos REALES. Producción = alojamiento (nights.price) + extras (amount_gross). Target de las KPI = placeholder (95% del real) hasta conectar objetivos. Año completo (2026 parcial).</div>`)
-  ]};
-}
-/* ===== Room Categories REAL: metric group + filtro de resultado ===== */
-const RCHARTMETS=[
-  {key:'prodtot',label:'Prod Total',num:'acc+ext'},
-  {key:'prodacc',label:'Prod Aloj.',num:'acc'},
-  {key:'prodex', label:'Prod Extras',num:'ext'},
-  {key:'adb',    label:'ADB',num:'acc',den:'bn',ratio:true},
-  {key:'bn',     label:'Bednights',num:'bn'},
-  {key:'occ',    label:'Occupancy',num:'bn',den:'cap',ratio:true}
-];
-const RCHART_CHIPS=RCHARTMETS.map(m=>({id:m.key,label:m.label}));
-const R_MMBASE=`na AS (SELECT EXTRACT(year FROM CAST(stay_date AS DATE)) y, EXTRACT(month FROM CAST(stay_date AS DATE)) m, SUM(price) acc, CAST(SUM(${R_BED}) AS DOUBLE) bn FROM nights GROUP BY 1,2),
-  xa AS (SELECT EXTRACT(year FROM CAST(revenue_date AS DATE)) y, EXTRACT(month FROM CAST(revenue_date AS DATE)) m, SUM(amount_gross) ext FROM extras WHERE is_cancelled=false AND is_passthrough=false GROUP BY 1,2),
-  ca AS (SELECT y, m, CAST(beds_cap AS DOUBLE) cap FROM capacity_month),
-  mm AS (SELECT ca.y, ca.m, COALESCE(na.acc,0) acc, COALESCE(xa.ext,0) ext, COALESCE(na.bn,0) bn, ca.cap cap FROM ca LEFT JOIN na ON na.y=ca.y AND na.m=ca.m LEFT JOIN xa ON xa.y=ca.y AND xa.m=ca.m)`;
-function realMetLong(key){ const m=RCHARTMETS.find(x=>x.key===key)||RCHARTMETS[0]; const val=m.ratio?'num/NULLIF(den,0)':'num', cum=m.ratio?'rnum/NULLIF(rden,0)':'rnum';
-  return `WITH ${R_MMBASE},
-  mr AS (SELECT y, m, (${m.num}) AS num, ${m.ratio?`(${m.den})`:'NULL'} AS den, SUM(${m.num}) OVER (PARTITION BY y ORDER BY m) rnum, ${m.ratio?`SUM(${m.den}) OVER (PARTITION BY y ORDER BY m)`:'NULL'} rden FROM mm)
-SELECT ${_MNm} AS k, m AS ord, 'CurrentYear' AS series, CAST(${val} AS DOUBLE) AS v FROM mr WHERE y=$CY
-UNION ALL SELECT ${_MNm}, m, 'LastYear', CAST(${val} AS DOUBLE) FROM mr WHERE y=$LY
-UNION ALL SELECT ${_MNm}, m, 'CY Cumulative', CAST(${cum} AS DOUBLE) FROM mr WHERE y=$CY
-UNION ALL SELECT ${_MNm}, m, 'LY Cumulative', CAST(${cum} AS DOUBLE) FROM mr WHERE y=$LY
-ORDER BY ord`; }
-function realMetMatrix(key){ return `SELECT series AS row, k AS col, ord AS colOrd, v FROM (\n${realMetLong(key)}\n) _q`; }
-function realMetMap(){ return Object.fromEntries(RCHARTMETS.map(m=>[m.key,realMetLong(m.key)])); }
-function realMetMatrixMap(){ return Object.fromEntries(RCHARTMETS.map(m=>[m.key,realMetMatrix(m.key)])); }
-const RCATMETS=[{key:'prodacc',label:'Prod Aloj.',e:'acc'},{key:'bn',label:'Bednights',e:'bn'},{key:'adb',label:'ADB',e:'acc/NULLIF(bn,0)'},{key:'res',label:'Reservas',e:'res'}];
-const RCAT_CHIPS=RCATMETS.map(m=>({id:m.key,label:m.label}));
-function realCatMetLong(key){ const m=RCATMETS.find(x=>x.key===key)||RCATMETS[0];
-  return `WITH base AS (SELECT COALESCE(rc.display_name,'(otros)') d, EXTRACT(year FROM CAST(n.stay_date AS DATE)) yy, SUM(n.price) acc, CAST(SUM(${R_BEDn}) AS DOUBLE) bn, CAST(COUNT(DISTINCT n.reservation_uid) AS DOUBLE) res FROM nights n LEFT JOIN room_categories rc ON rc.raw_value=n.room_category_raw GROUP BY 1,2)
-SELECT d AS k, 'YTD' AS series, CAST(${m.e} AS DOUBLE) AS v FROM base WHERE yy=$CY
-UNION ALL SELECT d, 'LYTD', CAST(${m.e} AS DOUBLE) FROM base WHERE yy=$LY
-ORDER BY k`; }
-function realCatMetMatrix(key){ return `SELECT k AS row, series AS col, CASE series WHEN 'YTD' THEN 1 ELSE 2 END AS colOrd, v FROM (\n${realCatMetLong(key)}\n) _q`; }
-function realCatMap(){ return Object.fromEntries(RCATMETS.map(m=>[m.key,realCatMetLong(m.key)])); }
-function realCatMatrixMap(){ return Object.fromEntries(RCATMETS.map(m=>[m.key,realCatMetMatrix(m.key)])); }
-const R_CATBREAK=`WITH nn AS (SELECT COALESCE(rc.display_name,'(otros)') d, SUM(${R_BEDn}) bn, SUM(n.price) acc, COUNT(DISTINCT n.reservation_uid) res FROM nights n LEFT JOIN room_categories rc ON rc.raw_value=n.room_category_raw WHERE EXTRACT(year FROM CAST(n.stay_date AS DATE))=$CY GROUP BY 1)
-SELECT d AS "Categoría", CAST(bn AS BIGINT) AS "Bednights", CAST(res AS BIGINT) AS "Reservas", CAST(ROUND(acc) AS DOUBLE) AS "Prod Aloj. €", ROUND(acc/NULLIF(bn,0),1) AS "ADB €" FROM nn ORDER BY bn DESC`;
-const R_CATBREAKCOLS={"Bednights":{fmt:"int",heat:"teal"},"Reservas":{fmt:"int"},"Prod Aloj. €":{fmt:"money",bar:true},"ADB €":{fmt:"num"}};
-
-function realRoomCatCharts(){ const P=id=>"rcc_"+id;
-  const catBar=mz=>`SELECT COALESCE(rc.display_name,'(otros)') AS k, ${mz} AS v FROM nights n LEFT JOIN room_categories rc ON rc.raw_value=n.room_category_raw WHERE EXTRACT(year FROM CAST(n.stay_date AS DATE))=$CY GROUP BY 1 ORDER BY v DESC`;
-  return { id:"rccpg", name:"Room Categories · Charts", panel:{collapsed:false,orient:"vertical"}, visuals:[
-    {id:P("hdr"),type:"text",x:16,y:8,w:1256,h:48,title:"",html:R_hdr("Room Categories · Gráficos — The Central House · 2026 (datos reales)")},
-    R_band(P("b0"),70,"Gráfico Ocupación","métrica conmutable (metric group) + series de cálculo (filtro de resultado)"),
-    {id:P("mg"),type:"metricgroup",x:16,y:108,w:1256,h:64,label:"Métrica",selected:"prodtot",disp:"chips",targets:[P("barM"),P("evol")],chips:RCHART_CHIPS},
-    {id:P("rfc"),type:"resultfilter",x:16,y:180,w:1256,h:64,label:"Cálculo",disp:"chips",selected:[],options:TCH_CALC4},
-    {id:P("barM"),type:"bar",x:16,y:252,w:1256,h:360,title:"Gráfico Ocupación · métrica × mes (series = cálculo)",fmt:"money",legend:true,dataLabels:"none",group:P("mg"),metricSQL:realMetMap(),sql:realMetLong("prodtot"),rfilters:[{rf:P("rfc"),col:"series"}]},
-    R_band(P("b1"),628,"Evolución","cálculo × mes (misma métrica + mismo filtro)"),
-    {id:P("evol"),type:"matrix",x:16,y:666,w:1256,h:300,title:"Evolución · cálculo × mes",fmt:"money",group:P("mg"),metricSQL:realMetMatrixMap(),sql:realMetMatrix("prodtot"),rfilters:[{rf:P("rfc"),col:"row"}]},
-    R_band(P("b2"),982,"Por categoría de habitación","bednights y producción · 2026"),
-    {id:P("bar1"),type:"bar",x:16,y:1020,w:620,h:340,title:"Bednights por categoría",fmt:"int",color:"#1E3A5F",dataLabels:"top",sql:catBar("CAST(COUNT(*) AS DOUBLE)")},
-    {id:P("bar2"),type:"bar",x:652,y:1020,w:620,h:340,title:"Prod Alojamiento por categoría",fmt:"money",color:"#3D65A8",dataLabels:"top",sql:catBar("CAST(SUM(n.price) AS DOUBLE)")}
-  ]};
-}
-function realRoomCatTables(){ const P=id=>"rct_"+id;
-  return { id:"rctpg", name:"Room Categories · Tables", panel:{collapsed:false,orient:"vertical"}, visuals:[
-    {id:P("hdr"),type:"text",x:16,y:8,w:1256,h:48,title:"",html:R_hdr("Room Categories · Tablas — The Central House · 2026 (datos reales)")},
-    R_band(P("bA"),70,"Asset Information","Room mix · inventario por categoría"),
-    {id:P("mix"),type:"matrix",x:16,y:108,w:1256,h:150,title:"Room Mix",fmt:"int",sql:`SELECT 'Nº habitaciones' AS row, category AS col, (ROW_NUMBER() OVER (ORDER BY beds DESC)) AS colOrd, CAST(rooms AS DOUBLE) AS v FROM room_mix\nUNION ALL SELECT 'Nº camas', category, (ROW_NUMBER() OVER (ORDER BY beds DESC)), CAST(beds AS DOUBLE) FROM room_mix\nUNION ALL SELECT 'Nº habitaciones','Total',99,(SELECT CAST(SUM(rooms) AS DOUBLE) FROM room_mix)\nUNION ALL SELECT 'Nº camas','Total',99,(SELECT CAST(SUM(beds) AS DOUBLE) FROM room_mix)\nORDER BY colOrd`},
-    R_band(P("bC"),280,"Vista general por habitación","métrica conmutable (metric group) + YTD/LYTD (filtro de resultado)"),
-    {id:P("mg"),type:"metricgroup",x:16,y:318,w:1256,h:64,label:"Métrica",selected:"prodacc",disp:"chips",targets:[P("barC"),P("tblC")],chips:RCAT_CHIPS},
-    {id:P("rfy"),type:"resultfilter",x:16,y:390,w:1256,h:64,label:"YTD / LYTD",disp:"chips",selected:[],options:TCH_YTD2},
-    {id:P("barC"),type:"bar",x:16,y:462,w:1256,h:360,title:"Vista general por habitación · métrica por categoría (series = YTD/LYTD)",fmt:"money",legend:true,dataLabels:"none",group:P("mg"),metricSQL:realCatMap(),sql:realCatMetLong("prodacc"),rfilters:[{rf:P("rfy"),col:"series"}]},
-    R_band(P("bC2"),838,"Detalle por categoría","cálculo seleccionado × categoría (tabla)"),
-    {id:P("tblC"),type:"matrix",x:16,y:876,w:1256,h:280,title:"Categoría × YTD/LYTD",fmt:"money",group:P("mg"),metricSQL:realCatMatrixMap(),sql:realCatMetMatrix("prodacc"),rfilters:[{rf:P("rfy"),col:"col"}]},
-    R_band(P("b1"),1172,"Resumen por categoría","multi-medida · 2026"),
-    {id:P("t1"),type:"table",x:16,y:1210,w:1256,h:300,title:"Categorías · KPIs",fmt:"num",zebra:true,sortable:true,totals:true,sql:R_CATBREAK,cols:R_CATBREAKCOLS}
-  ]};
-}
-
-function realDoc(){
-  const hdr=t=>`<div style="background:#1E3A5F;color:#fff;height:100%;border-radius:12px;display:flex;align-items:center;padding:0 20px"><div style="font-size:20px;font-weight:700">${t}</div></div>`;
-  const note=t=>`<div style="color:#6B7A82;font:13px 'Segoe UI',Arial">${t}</div>`;
-  const p1={id:"rpg1",name:"1 · KPIs · Validación",panel:{collapsed:false,orient:"vertical"},visuals:[
-    {id:"r1h",type:"text",x:16,y:8,w:1256,h:48,html:hdr("Validación · KPIs reales (2026 vs 2025) — The Central House")},
-    {id:"r1n",type:"text",x:16,y:64,w:1256,h:56,html:note("Año completo. <b>Alojamiento</b>=SUM(nights.price) · <b>Extras</b>=SUM(amount_gross no cancelado) · <b>Ocupación</b>=bed-nights/capacidad · <b>Reservas</b>=status Checked out/in + Confirmed. Abre cada visual (✎) para ver la query y compárala con tu PBI.")},
-    {id:"r1t",type:"table",x:16,y:128,w:1256,h:440,title:"KPIs por año — abre con ✎ para ver la query",fmt:"num",zebra:true,sql:RSQL_KPI}
-  ]};
-  const p2={id:"rpg2",name:"2 · Mensual 2026",panel:{collapsed:false,orient:"vertical"},visuals:[
-    {id:"r2h",type:"text",x:16,y:8,w:1256,h:48,html:hdr("Validación · Mensual 2026")},
-    {id:"r2n",type:"text",x:16,y:64,w:1256,h:40,html:note("Bed-nights, alojamiento, extras, ocupación y ADB por mes de 2026. Ojo: 2026 es parcial (menos reservas en meses futuros).")},
-    {id:"r2t",type:"table",x:16,y:112,w:1256,h:430,title:"Mensual 2026",fmt:"num",zebra:true,sortable:true,sql:RSQL_MONTH},
-    {id:"r2b",type:"bar",x:16,y:558,w:1256,h:340,title:"Alojamiento por mes 2026",fmt:"money",color:"#3D65A8",dataLabels:"top",sql:RSQL_MONTHBAR}
-  ]};
-  const p3={id:"rpg3",name:"3 · Categorías",panel:{collapsed:false,orient:"vertical"},visuals:[
-    {id:"r3h",type:"text",x:16,y:8,w:1256,h:48,html:hdr("Validación · Categorías / Room Mix")},
-    {id:"r3n",type:"text",x:16,y:64,w:1256,h:40,html:note("Room Mix (inventario, masters) y desglose por categoría 2026 (nights ↔ room_categories por raw_value).")},
-    {id:"r3mix",type:"table",x:16,y:112,w:620,h:300,title:"Room Mix (inventario)",fmt:"num",zebra:true,sql:RSQL_MIX},
-    {id:"r3cat",type:"table",x:652,y:112,w:620,h:300,title:"Por categoría · 2026",fmt:"num",zebra:true,sortable:true,sql:RSQL_CAT},
-    {id:"r3bar",type:"bar",x:16,y:428,w:1256,h:340,title:"Bed-nights por categoría 2026",fmt:"int",color:"#1E3A5F",dataLabels:"top",sql:RSQL_CATBAR}
-  ]};
-  return {pages:[realExecSummary(),realProperties(),realVentasCal(),realVentasRooms(),realRoomCatTables(),realRoomCatCharts(),p1,p2,p3],active:0};
-}
-function demoDoc(){ return {pages:[defaultPage(), esPage(), ventasPage()], active:2}; }
-window.buildExecSummary=async()=>{ const pg=esPage("_"+Date.now().toString(36)); DASH.pages.push(pg); DASH.active=DASH.pages.length-1; saveDash(); await buildSlicerOpts(); renderPage(); closeDrawer(); };
-window.buildVentas=async()=>{ const pg=ventasPage("_"+Date.now().toString(36)); DASH.pages.push(pg); DASH.active=DASH.pages.length-1; saveDash(); await buildSlicerOpts(); renderPage(); closeDrawer(); };
 let DASH={pages:[{id:"_boot",name:"…",panel:{collapsed:false,orient:"vertical"},visuals:[]}],active:0};
 function CP(){ return DASH.pages[DASH.active]; }
 /* clave de guardado distinta para datos reales vs fake, para que no choquen las cachés */
 function dashKey(){ return window.REAL?"bd_dash_real_v1":"bd_dash_v8"; }
 function loadDash(){ try{const s=localStorage.getItem(dashKey()); if(s){const d=JSON.parse(s); if(d&&d.pages&&d.pages.length)return d; if(d&&d.visuals)return {pages:[{id:"pg_main",name:"Página 1",panel:d.panel||{collapsed:false,orient:"horizontal"},visuals:d.visuals}],active:0};}}catch(e){} return defaultDoc(); }
 function saveDash(){ try{localStorage.setItem(dashKey(),JSON.stringify(DASH));}catch(e){} saveDashServer(); recordHist(); }
-// ── Persistencia compartida en Supabase (tabla bi_dashboards, por company) ──
+// ── Persistencia compartida en Supabase (bi_reports, por report) ──
 function biCompany(){ try{ const u=new URLSearchParams(location.search).get("company"); if(u){try{localStorage.setItem("bd_company",u);}catch(_){ } return u;} return localStorage.getItem("bd_company")||""; }catch(e){ return ""; } }
-async function loadDashServer(){ const cid=biCompany(); if(!cid||!window.sbClient)return null; try{ const {data,error}=await window.sbClient.from("bi_dashboards").select("doc").eq("company_id",cid).maybeSingle(); if(error)return null; if(data&&data.doc&&data.doc.pages&&data.doc.pages.length)return data.doc; }catch(e){} return null; }
-// ── F1 · Multi-report: lee/escribe bi_reports (fallback a bi_dashboards) ──
+// ── Multi-report: lee/escribe bi_reports ──
 let BI_REPORTS=[], BI_REPORT=null;
 function biReportKey(){ return "bd_report_"+(biCompany()||"x"); }
 function biReportId(){ try{ const u=new URLSearchParams(location.search).get("report"); if(u){ try{localStorage.setItem(biReportKey(),u);}catch(_){ } return u; } return localStorage.getItem(biReportKey())||""; }catch(e){ return ""; } }
@@ -1847,9 +1122,8 @@ function saveStatus(txt,col,ttl){ const el=document.getElementById("bd-save"); i
 async function _doSaveDash(){ _srvPending=false; const cid=biCompany(); if(!cid||!window.sbClient)return;
   const showT=setTimeout(()=>saveStatus("⟳ Guardando…","#bfe0d7"),300);  // solo si tarda >300ms
   try{ let uid=null; try{ uid=(await window.sbClient.auth.getSession()).data?.session?.user?.id||null; }catch(_){ }
-    let error;
-    if(BI_REPORT&&BI_REPORT.id){ ({error}=await window.sbClient.from("bi_reports").update({doc:DASH,updated_at:new Date().toISOString(),updated_by:uid}).eq("id",BI_REPORT.id)); }
-    else { ({error}=await window.sbClient.from("bi_dashboards").upsert({company_id:cid,doc:DASH,updated_at:new Date().toISOString(),updated_by:uid},{onConflict:"company_id"})); }
+    if(!(BI_REPORT&&BI_REPORT.id)){ clearTimeout(showT); return; }  // solo se guarda con un report activo
+    let error; ({error}=await window.sbClient.from("bi_reports").update({doc:DASH,updated_at:new Date().toISOString(),updated_by:uid}).eq("id",BI_REPORT.id));
     clearTimeout(showT); if(error)saveStatus("⚠ Sin guardar","#ffb4ab",5000); else saveStatus("✓ Guardado","#8fe3c8",1600);
   }catch(e){ clearTimeout(showT); saveStatus("⚠ Sin guardar","#ffb4ab",5000); } }
 function saveDashServer(){ if(!_srvOn)return; if(!biCompany()||!window.sbClient)return; _srvPending=true; clearTimeout(_srvT); _srvT=setTimeout(_doSaveDash,1500); }
@@ -2173,7 +1447,7 @@ function renderTabs(){ const el=$("pagetabs"); if(!el)return;
   el.innerHTML=DASH.pages.map((p,i)=>`<span class="ptab ${i===DASH.active?'on':''}" onclick="switchPage(${i})" ondblclick="renamePage(${i})" title="doble-clic para renombrar">${esc(p.name)}${DASH.pages.length>1?` <span class="px" title="eliminar página" onclick="event.stopPropagation();delPage(${i})">✕</span>`:""}</span>`).join("")
     +`<span class="ptab add" onclick="addPage()" title="nueva página">＋</span>`; }
 function disposeCharts(){ Object.keys(charts).forEach(k=>{try{charts[k].dispose();}catch(e){} delete charts[k];}); }
-/* ═ Modo Editor / Visor (cliente) ═ Derivado del rol; seguridad real la da el RLS de bi_dashboards. */
+/* ═ Modo Editor / Visor (cliente) ═ Derivado del rol; seguridad real la da el RLS de bi_reports. */
 let MODE='view';   // fail-safe: sin rol resuelto, vista de cliente (read-only)
 function canEditRole(r){ return r==='system_admin'||r==='company_admin'; }
 function applyMode(){ const ed=MODE==='edit'; document.body.classList.toggle('mode-edit',ed); document.body.classList.toggle('mode-view',!ed); document.body.classList.toggle('can-edit',!!window.BD_CANEDIT);
@@ -2463,15 +1737,12 @@ window.htmlAnalyze=async()=>{ const box=$("html_contract"); if(!box)return; cons
     }catch(e){ check=`<div style="margin-top:5px;color:#b4322a">El SQL da error: ${esc(e.message)}</div>`; } }
   box.innerHTML=`<div class="hint" style="color:var(--ink);line-height:1.7">${msg}${check}</div><div style="margin-top:6px"><button type="button" class="sm" onclick="htmlUseSkel()">⟵ Poner un esqueleto de SQL con estas columnas</button></div>`; };
 window.htmlUseSkel=()=>{ if($("e_sql")&&window.__htmlSkel){ $("e_sql").value=window.__htmlSkel; $("e_sql").dispatchEvent(new Event("input",{bubbles:true})); const v=CP().visuals[_editIdx]; if(v)v.sql=window.__htmlSkel; fsPreview(); } };
-window.htmlPreset=k=>{ const p=HTML_PRESETS[k]; if(!p)return; const v=CP().visuals[_editIdx]; if(v){ v.html=p.html; v.sql=p.sql; } if($("e_html")){ $("e_html").value=p.html; $("e_html").dispatchEvent(new Event("input",{bubbles:true})); } if($("e_sql")){ $("e_sql").value=p.sql; $("e_sql").dispatchEvent(new Event("input",{bubbles:true})); } fsPreview(); htmlAnalyze(); };
 /* ═══ ESQUEMA DE KPI (pipeline) ═══ Un preset es DATO con esta forma:
-   { name, dataMode:'classic'|'columns', slots:[{key,label,type}], resolveData(v)?, render(v,data,tk) }
-   - slots: el "diccionario" que el editor lee para construir el mapeo columna→slot.
-   - resolveData(v): de dónde salen los datos. El clásico trae los suyos (magia de año,
-     sqlCY/sqlTGT). Los presets 'columns' (futuros) NO definen resolveData → caen en la vía
-     genérica: 1 SQL (v.sql) + v.slotMap para atar columnas a slots.
-   - render(v,data,tk): pinta con los slots ya resueltos + tokens de tema.
-   El clásico reutiliza computeKPI+kpiHTML verbatim → los KPIs existentes salen 100% idénticos. */
+   { name, dataMode:'columns', slots:[{key,label,type,col}], render(v,data,tk) }
+   - slots: el "diccionario" que el editor lee para el contrato de columnas (col = nombre esperado).
+   - vía 100% SQL: 1 SQL (v.sql) devuelve las columnas por nombre; v.slotMap/convención atan
+     columnas a slots; la tarjeta solo pinta y formatea números (cero cálculo/herencia en JS).
+   - render(v,data,tk): pinta con los slots ya resueltos + tokens de tema. */
 let _kpiCols=[];                                  // columnas leídas de la SQL (modo columns), para el editor
 const KPI_THEMES={ default:{} };                 // seam de tema (de momento solo el look actual)
 function kpiTokens(v){ return KPI_THEMES[v.theme||"default"]||KPI_THEMES.default; }
@@ -2604,26 +1875,6 @@ const KPI_PRESETS={
       return `<div style="box-sizing:border-box;height:100%;display:flex;flex-direction:column;justify-content:center;padding:16px;border:2px solid var(--k-border,#d7dbe0);border-radius:16px;background:var(--k-bg,#fff);font-family:var(--k-font,'Segoe UI',Arial,sans-serif)"><div style="font-size:13px;color:var(--k-mut,#8a8f98)">${esc(data.label||"")}</div><div style="font-size:26px;font-weight:600;color:var(--k-ink,#1a1d24);margin:1px 0 6px">${val}</div><div style="position:relative;height:46px;display:flex;gap:3px;align-items:center"><div style="position:absolute;left:0;right:0;top:50%;height:1px;background:var(--k-track,#e6e8ec)"></div>${bars}</div></div>`; } },
 };
 async function renderKPI(v){ const p=KPI_PRESETS[v.preset||"classic"]||KPI_PRESETS.classic; const data=await kpiResolve(v,p); $("body_"+v.id).innerHTML=p.render(v,data,kpiTokens(v)); }
-function computeKPI(v,cy,ly,tgt,fy){ const isPct=!!v.isPct,kind=v.kind||"money"; const yoyN=isPct?(cy-ly)*100:(ly?(cy-ly)/ly:null);
-  const yoyColor=(yoyN!=null&&yoyN<0)?"#A0453D":"#56B14E",yoyArrow=(yoyN!=null&&yoyN<0)?"▼":"▲"; const yoyTxt=yoyN==null?"–":(isPct?nf(Math.abs(yoyN),1)+" p.p.":nf(Math.abs(yoyN)*100,1)+"%");
-  const pctTarget=tgt?cy/tgt:null; let tgtColor="#56B14E"; if(isPct){const d=(cy-tgt)*100;tgtColor=d>=-1?"#56B14E":d>=-3?"#E0A800":"#A0453D";} else if(pctTarget!=null){tgtColor=pctTarget>0.96?"#56B14E":pctTarget>=0.9?"#E0A800":"#A0453D";}
-  const tgtBg=tgtColor==="#56B14E"?"#E9F5EA":tgtColor==="#E0A800"?"#FCF3DA":"#FBECEA"; const tgtText=tgtColor==="#56B14E"?"#2F7A34":tgtColor==="#E0A800"?"#B7860B":"#A0453D";
-  const pctTgtTxt=tgt==null?"–":(isPct?(((cy-tgt)*100>=0?"+":"")+nf((cy-tgt)*100,1)+" p.p."):(((cy-tgt)/tgt>=0?"+":"")+nf((cy-tgt)/tgt*100,1)+"%")); const barW=pctTarget==null?"0%":Math.round(Math.min(1,Math.max(0,pctTarget))*100)+"%";
-  const fyPct=(fy!=null&&fy!=0&&!isPct)?cy/fy:(isPct&&fy!=null&&fy!=0?cy/fy:null);
-  const fyBarW=fyPct==null?"0%":Math.round(Math.min(1,Math.max(0,fyPct))*100)+"%";
-  const fyPctTxt=fyPct==null?"–":nf(Math.min(100,Math.max(0,fyPct*100)),0)+"%";
-  return {cyTxt:fmtValue(cy,kind),lbl:v.label||v.title,lyTxt:fmtValue(ly,kind),tgtTxt:fmtValue(tgt,kind),yoyArrow,yoyTxt,yoyColor,pctTgtTxt,tgtColor,tgtBg,tgtText,barW,fyTxt:fy==null?"–":fmtValue(fy,kind),fyBarW,fyPctTxt}; }
-function kpiHTML(d){ return `<div style="font-family:'Segoe UI',Arial,sans-serif;box-sizing:border-box;height:100%;width:100%;display:flex;overflow:hidden;border:2px solid #d7dbe0;border-radius:16px;background:#fff">`+
-  `<div style="width:10px;flex:0 0 10px;background:${d.tgtColor}"></div><div style="box-sizing:border-box;flex:1 1 auto;min-width:0;padding:12px 12px 0 12px;display:flex;flex-direction:column;justify-content:space-between">`+
-    `<div style="flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;margin-bottom:2px"><div style="font-size:31px;font-weight:400;color:#1a1d24;line-height:1.02;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${d.cyTxt}</div>`+
-      `<div style="font-size:13px;font-weight:500;color:#8a8f98;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(d.lbl)}</div></div>`+
-    `<div style="border-top:1px solid #36383d;background:#FAF9F9;margin:0 -12px 0 -12px;padding:8px 12px 9px 12px;display:flex;flex-direction:column;gap:5px">`+
-      `<div style="display:flex;justify-content:space-between;font-size:12px;white-space:nowrap"><span style="color:#2b2f36;overflow:hidden;text-overflow:ellipsis">LYTD ${d.lyTxt}</span><span style="font-weight:700;color:${d.yoyColor};flex:0 0 auto">${d.yoyArrow}${d.yoyTxt}</span></div>`+
-      `<div><div style="display:flex;justify-content:space-between;align-items:center;font-size:14px;color:#2b2f36;margin-bottom:3px;white-space:nowrap"><span style="overflow:hidden;text-overflow:ellipsis">Tgt ${d.tgtTxt}</span><span style="color:${d.tgtText};background:${d.tgtBg};font-weight:700;font-size:12px;padding:1px 6px;border-radius:10px;flex:0 0 auto">${d.pctTgtTxt}</span></div>`+
-        `<div style="height:5px;background:#dcdada;border-radius:4px;overflow:hidden"><div style="width:${d.barW};height:100%;background:${d.tgtColor}"></div></div></div>`+
-      `<div><div title="Año completo (ene–dic) ${d.fyTxt} · vs LY ${d.fyPctTxt}" style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#2b2f36;margin-bottom:3px;white-space:nowrap"><span style="overflow:hidden;text-overflow:ellipsis"><span style="color:#8a8f98">Año</span> ${d.fyTxt}</span><span style="color:#2F4F8A;background:#EAF0FA;font-weight:700;font-size:11px;padding:1px 6px;border-radius:10px;flex:0 0 auto">${d.fyPctTxt}</span></div>`+
-        `<div style="height:5px;background:#dcdada;border-radius:4px;overflow:hidden"><div style="width:${d.fyBarW};height:100%;background:#3D65A8"></div></div></div>`+
-    `</div></div></div>`; }
 /* ═ Efectos (presets ECharts como checkboxes) ═ */
 const FX=[
   // familia "chart": bar/line/area/combo
@@ -3499,8 +2750,7 @@ window.addMenu=()=>{
   const tile=(t,onclick,label,tip)=>`<div class="addtile"${tip?` data-tip="${tip}"`:""} onclick="${onclick}">${MENU_ICO(t)}<div class="nm">${label}</div></div>`;
   const sections=MENU_GROUPS.map(([g,types])=>{ const tiles=types.filter(t=>VIS[t]&&VIS[t].menu).map(t=>tile(t,t==="kpi"?"kpiPresetPicker()":`addVisual('${t}')`,MENU_SHORT[t]||t,MENU_TIPS[t]||"")).join(""); return tiles?`<div class="addsec"><div class="addlbl">${g}</div><div class="addgrid">${tiles}</div></div>`:""; }).join("");
   const filtros=`<div class="addsec"><div class="addlbl">Filtros</div><div class="addgrid">${tile("slicer","newFilter()","Slicer",MENU_TIPS.slicer)}${tile("parameter","newParam()","Parámetro",MENU_TIPS.parameter)}</div></div>`;
-  const paginas=`<div class="addsec"><div class="addlbl">Páginas (réplica PBI)</div><div style="display:flex;flex-direction:column;gap:6px"><button class="primary" style="width:100%" onclick="buildExecSummary()">📋 Executive Summary</button><button class="primary" style="width:100%" onclick="buildVentas()">📅 Análisis Ventas · Calendar</button></div></div>`;
-  openDrawer("Añadir al lienzo",ADD_CSS+`<div class="hint">Elige qué añadir. Aparecerá arriba del lienzo; luego lo arrastras. Pasa el cursor para ver qué datos espera cada uno.</div>`+sections+filtros+paginas); };
+  openDrawer("Añadir al lienzo",ADD_CSS+`<div class="hint">Elige qué añadir. Aparecerá arriba del lienzo; luego lo arrastras. Pasa el cursor para ver qué datos espera cada uno.</div>`+sections+filtros); };
 function slicerFormHTML(){ return `<div style="font-weight:700;color:var(--teal-d);margin-bottom:6px">Slicer</div>
     <div class="row"><div><label>Tabla</label><select id="as_table" onchange="fillCols()">${Object.keys(tableCols).map(t=>`<option>${t}</option>`).join("")}</select></div><div><label>Columna</label><select id="as_col"></select></div>
       <div><label>Ubicación</label><select id="as_dock"><option value="panel">panel de filtros</option><option value="canvas">suelto en el lienzo</option></select></div></div>
@@ -4103,7 +3353,6 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
   else if(c==="html"){ secTitle="Datos (SQL)";
     htmlSecExtra=`<div class="sec collapsed"><div class="sech">HTML (plantilla)</div>
       <div class="hint">Pega tu HTML (de una IA o a mano). Tokens: <code>[[col]]</code> · formato <code>[[col:money]]</code> (money·int·pct·num·ratio) · sin escapar <code>[[&col]]</code> · repetir filas con <code>[[#rows]]…[[/rows]]</code>. El SQL puede devolver también columnas de <code>color</code>/<code>flecha</code> para el formato condicional.</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0"><span style="color:var(--muted);font-size:11px;font-weight:700">PRESETS:</span><button type="button" class="sm" onclick="htmlPreset('pbikpi')">★ Super KPI (Power BI)</button><button type="button" class="sm" onclick="htmlPreset('kpi')">Tarjeta KPI</button><button type="button" class="sm" onclick="htmlPreset('two')">2 datos sueltos</button><button type="button" class="sm" onclick="htmlPreset('yoy')">Tabla YoY</button></div>
       <div><label>HTML (plantilla)</label><textarea id="e_html" style="min-height:160px">${esc(v.html||"")}</textarea></div>
       <div style="margin-top:8px"><button type="button" class="sm primary" onclick="htmlAnalyze()">🔎 Analizar HTML → ¿qué SQL necesito?</button><div id="html_contract" style="margin-top:6px"></div></div></div>`;
     sqlInner=`<div><label>SQL</label><textarea id="e_sql" style="min-height:240px">${esc(v.sql||"")}</textarea></div>`; }
@@ -4320,8 +3569,8 @@ async function loadTableCols(){
 /* ─ Arranque ─ */
 async function boot(){
   await loadScript(LIBS.echarts); echarts=window.echarts;
-  /* Portal: sin DuckDB — q() consulta Postgres via RPC bi_run_sql (RLS del usuario). Dashboard: Supabase (compartido) → fallback localStorage → migra local a Supabase la 1ª vez. */
-  // F1 · multi-report: carga la lista de reports y el report activo (fallback a bi_dashboards)
+  /* Portal: sin DuckDB — q() consulta Postgres via RPC bi_run_sql (RLS del usuario). El doc vive en bi_reports (por report); sin report, localStorage. */
+  // Multi-report: carga la lista de reports y el report activo
   BI_REPORTS=await loadReports();
   let _srvDoc=null; window.__landing=false;
   const _wantLanding=(new URLSearchParams(location.search).get("landing")==="1");
@@ -4332,9 +3581,8 @@ async function boot(){
     if(_wantLanding) window.__landing=true;
     if(rid){ BI_REPORT=BI_REPORTS.find(r=>r.id===rid); _srvDoc=await loadReportDoc(BI_REPORT.id); }
   }
-  if(!_srvDoc){ _srvDoc=await loadDashServer(); }
   if(_srvDoc){ DASH=_srvDoc; }
-  else { DASH=loadDash(); try{ const _ls=localStorage.getItem(dashKey()); if(_ls){ const _d=JSON.parse(_ls); if(_d&&_d.pages&&_d.pages.length) saveDashServer(); } }catch(e){} }
+  else { DASH=loadDash(); }
   ensureParams(); await loadTableCols(); await buildSlicerOpts();
   window.addEventListener("resize",()=>{for(const id in charts)charts[id].resize();});
   try{ const dw=localStorage.getItem("drawer_w"); if(dw)$("drawer").style.width=dw; const ew=localStorage.getItem("explorer_w"); if(ew)$("explorer").style.width=ew; }catch(e){}
