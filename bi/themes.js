@@ -47,7 +47,7 @@
       "--k-grid":"#E2E8EB","--k-zebra":"#f6f8fa","--k-head-bg":"#1E3A5F","--k-head-ink":"#ffffff",
       "--k-total-bg":"#e9eff5","--k-total-ink":"#1E3A5F",
       // slicers/chips
-      "--k-chip-bg":"#ffffff","--k-chip-ink":"#1a1d24","--k-chip-border":"#d7dbe0",
+      "--k-chip-bg":"#ffffff","--k-chip-ink":"#1A2B33","--k-chip-border":"#E2E8EB",
       "--k-chip-sel-bg":"#3D65A8","--k-chip-sel-ink":"#ffffff",
       // chrome
       "--k-topbar-bg":"#1E3A5F","--k-topbar-ink":"#ffffff","--k-canvas-bg":"#eef1f4",
