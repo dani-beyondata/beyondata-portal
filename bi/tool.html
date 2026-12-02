@@ -1103,10 +1103,10 @@ from nights n join properties p on p.property_id=n.property_id and p.company_id=
   left join rooms rm on rm.company_id=n.company_id and rm.raw_value=n.room_code_raw
 where n.company_id='7808b663-735b-46ab-b4ae-80ec4c14c61a' and n.stay_date >= make_date($CY,1,1) and n.stay_date < make_date($CY+1,1,1)
 group by n.stay_date order by n.stay_date`;
-const HTML_TPL=`<div style="font-family:'Segoe UI',Arial;height:100%;border:2px solid #d7dbe0;border-radius:16px;background:#3D65A8;color:#fff;padding:16px;display:flex;flex-direction:column;justify-content:center">
-  <div style="font-size:12px;opacity:.8;text-transform:uppercase;letter-spacing:.5px">Mi tarjeta HTML</div>
-  <div style="font-size:30px;font-weight:800;margin-top:4px">[[prod:money]]</div>
-  <div style="font-size:13px;opacity:.9;margin-top:2px">[[reservas:int]] reservas · pega aquí tu HTML</div></div>`;
+const HTML_TPL=`<div style="font-family:var(--k-font,'Segoe UI',Arial);height:100%;box-sizing:border-box;border:1px solid var(--k-border,#d7dbe0);border-radius:var(--k-radius,16px);background:var(--k-bg,#fff);color:var(--k-ink,#1a1d24);padding:16px;display:flex;flex-direction:column;justify-content:center">
+  <div style="font-size:12px;color:var(--k-mut,#8a8f98);text-transform:uppercase;letter-spacing:.5px">Mi tarjeta HTML</div>
+  <div style="font-size:30px;font-weight:800;margin-top:4px;color:var(--k-accent,#3D65A8)">[[prod:money]]</div>
+  <div style="font-size:13px;color:var(--k-mut,#8a8f98);margin-top:2px">[[reservas:int]] reservas · usa var(--k-*) para seguir el tema</div></div>`;
 function defaultDoc(){ return {pages:[{id:"pg_main",name:"Pagina 1",panel:{collapsed:false,orient:"horizontal"},visuals:[]}], active:0}; }
 let DASH={pages:[{id:"_boot",name:"…",panel:{collapsed:false,orient:"vertical"},visuals:[]}],active:0};
 function CP(){ return DASH.pages[DASH.active]; }
@@ -1801,6 +1801,11 @@ window.htmlAnalyze=async()=>{ const box=$("html_contract"); if(!box)return; cons
     }catch(e){ check=`<div style="margin-top:5px;color:#b4322a">El SQL da error: ${esc(e.message)}</div>`; } }
   box.innerHTML=`<div class="hint" style="color:var(--ink);line-height:1.7">${msg}${check}</div><div style="margin-top:6px"><button type="button" class="sm" onclick="htmlUseSkel()">⟵ Poner un esqueleto de SQL con estas columnas</button></div>`; };
 window.htmlUseSkel=()=>{ if($("e_sql")&&window.__htmlSkel){ $("e_sql").value=window.__htmlSkel; $("e_sql").dispatchEvent(new Event("input",{bubbles:true})); const v=CP().visuals[_editIdx]; if(v)v.sql=window.__htmlSkel; fsPreview(); } };
+/* Inserta texto (token de tema / formato) en el cursor del textarea del HTML */
+window.htmlInsert=(txt)=>{ const t=$("e_html"); if(!t)return; const s=t.selectionStart||0,e=t.selectionEnd||0;
+  t.value=t.value.slice(0,s)+txt+t.value.slice(e); const p=s+txt.length; t.focus(); try{t.setSelectionRange(p,p);}catch(_){}
+  t.dispatchEvent(new Event("input",{bubbles:true})); const v=CP().visuals[_editIdx]; if(v)v.html=t.value; try{fsPreview();}catch(_){}; };
+const HTML_TOKENS=["--k-accent","--k-ink","--k-mut","--k-good","--k-warn","--k-bad","--k-bg","--k-panel","--k-border","--k-good-soft","--k-bad-soft"];
 /* ═══ ESQUEMA DE KPI (pipeline) ═══ Un preset es DATO con esta forma:
    { name, dataMode:'columns', slots:[{key,label,type,col}], render(v,data,tk) }
    - slots: el "diccionario" que el editor lee para el contrato de columnas (col = nombre esperado).
@@ -3631,7 +3636,10 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
       <details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--muted);font-weight:600">HTML (avanzado) — formateado</summary><div style="margin-top:6px"><textarea id="e_html" style="min-height:190px">${esc(prettyHTML(v.html||""))}</textarea><div style="display:flex;gap:8px;margin-top:6px"><button class="sm primary" onclick="applyTextHtml()">⟳ Aplicar HTML al editor</button><button class="sm" onclick="fmtTextHtml()">⟭ Formatear</button></div><div class="hint">El editor de arriba es la fuente principal. Edita aquí el HTML a mano y pulsa “Aplicar”.</div></div></details>`; }
   else if(c==="html"){ secTitle="Datos (SQL)";
     htmlSecExtra=`<div class="sec collapsed"><div class="sech">HTML (plantilla)</div>
-      <div class="hint">Pega tu HTML (de una IA o a mano). Tokens: <code>[[col]]</code> · formato <code>[[col:money]]</code> (money·int·pct·num·ratio) · sin escapar <code>[[&col]]</code> · repetir filas con <code>[[#rows]]…[[/rows]]</code>. El SQL puede devolver también columnas de <code>color</code>/<code>flecha</code> para el formato condicional.</div>
+      <div class="hint">Pega tu HTML (de una IA o a mano) — sin límites. Tokens de datos: <code>[[col]]</code> · formato <code>[[col:money]]</code> (money·int·pct·num·ratio) · sin escapar <code>[[&col]]</code> · repetir filas con <code>[[#rows]]…[[/rows]]</code>. El SQL puede devolver columnas de <code>color</code>/<code>flecha</code> para el condicional.</div>
+      <div style="margin:6px 0"><div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px">Tokens del tema · clic para insertar (siguen el tema)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">${HTML_TOKENS.map(t=>`<button type="button" class="sm" title="var(${t})" onclick="htmlInsert('var(${t})')">${t.replace('--k-','')}</button>`).join("")}</div>
+        <div class="hint" style="margin-top:4px">Úsalos en tu CSS: <code>color:var(--k-ink)</code>, <code>background:var(--k-accent)</code>… así el HTML cambia con el tema del report.</div></div>
       <div><label>HTML (plantilla)</label><textarea id="e_html" style="min-height:160px">${esc(v.html||"")}</textarea></div>
       <div style="margin-top:8px"><button type="button" class="sm primary" onclick="htmlAnalyze()">🔎 Analizar HTML → ¿qué SQL necesito?</button><div id="html_contract" style="margin-top:6px"></div></div></div>`;
     sqlInner=`<div><label>SQL</label><textarea id="e_sql" style="min-height:240px">${esc(v.sql||"")}</textarea></div>`; }
