@@ -1776,6 +1776,9 @@ function _applyVisualThemeLive(v){ const c=_visualCard(v.id); if(c)applyVisualTh
    fallback = el color de hoy → cero cambio con el tema por defecto. Los colores echarts se
    hornean en JS, así que al cambiar de tema hay que RE-RENDERIZAR el gráfico (QCACHE lo hace barato). */
 function chTok(v,name,fb){ try{ const ch=v&&charts[v.id]; const el=(ch&&ch.getDom&&ch.getDom())||$("ch_"+(v&&v.id))||$("body_"+(v&&v.id)); if(el){ const val=getComputedStyle(el).getPropertyValue(name).trim(); if(val)return val; } }catch(e){} return fb; }
+// B2 · paleta de series MÚLTIPLES de marca por tokens (--k-series-1..8). Default = SERIES_AZUL (azul BeyonData).
+const _SER_DEF=["#3D65A8","#E0A800","#56B14E","#A0453D","#7B6FB0","#2BA8A0","#C77F3E","#8A8F98"];
+function chartPalette(v){ const out=new Array(8); for(let i=0;i<8;i++) out[i]=chTok(v,"--k-series-"+(i+1),_SER_DEF[i]); return out; }
 function _isEch(v){ return !!(v&&typeof VIS!=="undefined"&&VIS[v.type]&&VIS[v.type].engine==="echarts"); }
 function _visualThemeChanged(v){ _applyVisualThemeLive(v);                 // KPIs/tablas repintan vía CSS vars; los gráficos echarts re-renderizan
   if(_isEch(v)){ try{renderVisual(v);}catch(e){} try{ if($("body___pv")&&typeof _editIdx!=="undefined"&&CP().visuals[_editIdx]&&CP().visuals[_editIdx].id===v.id) fsPreview(); }catch(e){} } }
@@ -2015,7 +2018,7 @@ function renderChart(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
   const ax2=new Set(v.axis2||[]); const fmt2=v.fmt2||v.fmt; const dual=hasSeries&&!horiz&&ax2.size>0;
   if(hasSeries && v.stackBy && (v.stackBy in rows[0])){ // agrupado + apilado: series(SC)=grupo (pilas lado a lado), stackBy=segmento apilado (color consistente)
     legend=v.legend!==false; const groups=[...new Set(rows.map(r=>r[SC]))]; const stacks=[...new Set(rows.map(r=>r[v.stackBy]))];
-    const _P=(v.colors&&v.colors.length)?v.colors:PIE_PAL; legendData=stacks; series=[];
+    const _P=(v.colors&&v.colors.length)?v.colors:chartPalette(v); legendData=stacks; series=[];
     groups.forEach(g=>{ stacks.forEach((sv,si)=>{ const m={}; rows.filter(r=>r[SC]===g&&r[v.stackBy]===sv).forEach(r=>m[r[XC]]=+r[YC]||0);
       series.push({name:sv,type:"bar",stack:String(g),itemStyle:{color:_P[si%_P.length]},barWidth:v.barWidth,label:dataLabel(v,horiz,fmt),data:cats.map(k=>{const val=m[k];return val==null?null:val;})}); }); }); }
   else if(hasSeries){ legend=v.legend!==false; const names=_ordSeries([...new Set(rows.map(r=>r[SC]))]); let totals={}; if(v.stack100){cats.forEach(k=>totals[k]=0);rows.forEach(r=>totals[r[XC]]+=(+r[YC]||0));fmt="pct";}
@@ -2086,7 +2089,7 @@ function renderChart(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
   if(legend){ if(_lp==="bottom"){_grid.top=14;_grid.bottom=42;} else if(_lp==="left"){_grid.left=(horiz?90:54)+100;_grid.top=14;} else if(_lp==="right"){_grid.right=(dual?56:16)+100;_grid.top=14;} }
   if(v.xName)_grid.bottom+=20; if(v.yName)_grid.left+=28; if(v.xLabelRotate)_grid.bottom+=18; if(v.endLabel)_grid.right=(_grid.right||16)+44;
   const _legCfg=legend?Object.assign({type:"scroll",data:legendData||undefined,textStyle:{fontSize:11,width:140,overflow:"truncate"},tooltip:{show:true}},_legPos):undefined;
-  ch.setOption({color:(v.colors&&v.colors.length)?v.colors:undefined,grid:_grid,tooltip:tip,legend:_legCfg,xAxis:xA,yAxis:yA,series},true);
+  ch.setOption({color:(v.colors&&v.colors.length)?v.colors:chartPalette(v),grid:_grid,tooltip:tip,legend:_legCfg,xAxis:xA,yAxis:yA,series},true);
   ch.off("click"); applyEch(v); ch.resize(); }
 function dataLabel(v,horiz,fmt){ const dl=v.dataLabels||"none"; if(dl==="none")return{show:false}; return {show:true,position:dl==="inside"?"inside":(horiz?"right":"top"),fontSize:v.dlSize||10,fontWeight:700,fontFamily:v.dlFont||undefined,color:v.dlColor||(dl==="inside"?"#fff":"#444"),rotate:v.dlRotate||0,formatter:p=>fmtValue(p.value,fmt||v.fmt)}; }
 const PIE_PAL=["#3D65A8","#2563eb","#E0A800","#A0453D","#56B14E","#7C3AED","#1E3A5F","#D1770B","#1B7F9E","#B23A6F"];
@@ -2094,7 +2097,7 @@ function pieColors(v,rows,YC){ const n=rows.length,vals=rows.map(r=>+r[YC]); con
   if(pal==="blue")return rows.map((r,i)=>blueScale(n,i));
   if(pal==="single")return rows.map(()=>v.color||chTok(v,"--k-series-1","#3D65A8"));
   if(pal==="scale"){ const sc=resolveScale(v.colorScale)||SCALES.teal; const mn=Math.min(...vals),mx=Math.max(...vals); return vals.map(val=>lerpColor(sc.from,sc.to,(val-mn)/((mx-mn)||1))); }
-  const P=(v.colors&&v.colors.length)?v.colors:PIE_PAL; return rows.map((r,i)=>P[i%P.length]); }
+  const P=(v.colors&&v.colors.length)?v.colors:chartPalette(v); return rows.map((r,i)=>P[i%P.length]); }
 function renderPie(v,rows){ const ch=ensureEchart(v); if(!ch)return; const XC=v.x2||"k",YC=v.y2||"v"; rows=applyGroupOther(rows,v.group,XC,YC);
   if(v.pieSort==="desc"||v.pieSort==="asc"){ rows=rows.slice().sort((a,b)=>{const d=(+b[YC]||0)-(+a[YC]||0);return v.pieSort==="asc"?-d:d;}); }
   const total=rows.reduce((a,b)=>a+(+b[YC]),0); const cols=pieColors(v,rows,YC); const donut=v.type==="donut";
@@ -2126,7 +2129,7 @@ function renderPie(v,rows){ const ch=ensureEchart(v); if(!ch)return; const XC=v.
 function renderSankey(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.length){ch.clear();return;}
   const S=v.cSource||"source",T=v.cTarget||"target",VC=v.cValue||"v";
   const names=[],seen={}; rows.forEach(r=>{ [r[S],r[T]].forEach(x=>{ x=String(x); if(!seen[x]){seen[x]=1;names.push(x);} }); });
-  const nodes=names.map((n,i)=>({name:n,itemStyle:{color:PIE_PAL[i%PIE_PAL.length]}}));
+  const _PP=chartPalette(v),nodes=names.map((n,i)=>({name:n,itemStyle:{color:_PP[i%_PP.length]}}));
   const links=rows.map(r=>({source:String(r[S]),target:String(r[T]),value:+r[VC]||0})).filter(l=>l.value>0&&l.source!==l.target);
   ch.setOption({animation:false,tooltip:{trigger:"item",triggerOn:"mousemove",formatter:p=>p.dataType==="edge"?`${esc(p.data.source)} → ${esc(p.data.target)}: <b>${fmtValue(p.data.value,v.fmt)}</b>`:`<b>${esc(p.name)}</b>`},
     series:[{type:"sankey",left:10,right:v.orient==="vertical"?12:92,top:12,bottom:12,data:nodes,links,orient:v.orient==="vertical"?"vertical":"horizontal",draggable:false,emphasis:{focus:"adjacency"},nodeGap:10,nodeWidth:13,label:{fontSize:11,color:"#1a1d24",overflow:"truncate",width:84},lineStyle:{color:"gradient",opacity:.5,curveness:.5}}]},true);
@@ -2135,8 +2138,8 @@ function renderSankey(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows
 function renderTreemap(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.length){ch.clear();return;}
   const XC=v.x2||"k",YC=v.y2||"v",GC=v.treeGroup||"group"; const grouped=GC in rows[0]; let data;
   if(grouped){ const m={},order=[]; rows.forEach(r=>{ const g=String(r[GC]); if(!(g in m)){m[g]=[];order.push(g);} m[g].push({name:String(r[XC]),value:+r[YC]||0}); });
-    data=order.map((g,i)=>({name:g,itemStyle:{color:PIE_PAL[i%PIE_PAL.length]},children:m[g]})); }
-  else data=rows.map((r,i)=>({name:String(r[XC]),value:+r[YC]||0,itemStyle:{color:PIE_PAL[i%PIE_PAL.length]}}));
+    const _PP=chartPalette(v); data=order.map((g,i)=>({name:g,itemStyle:{color:_PP[i%_PP.length]},children:m[g]})); }
+  else { const _PP=chartPalette(v); data=rows.map((r,i)=>({name:String(r[XC]),value:+r[YC]||0,itemStyle:{color:_PP[i%_PP.length]}})); }
   ch.setOption({tooltip:{formatter:p=>`${esc(p.name)}: <b>${fmtValue(p.value,v.fmt)}</b>`},
     series:[{type:"treemap",roam:false,nodeClick:false,width:"100%",height:"100%",top:grouped?20:4,left:4,right:4,bottom:4,breadcrumb:{show:false},
       upperLabel:{show:grouped,height:18,color:"#fff",fontWeight:700,fontSize:11},label:{show:true,formatter:p=>p.name,fontSize:11,color:"#fff"},
@@ -2163,7 +2166,7 @@ function renderRadar(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
   const gmax=Math.max(1,...rows.map(r=>+r[YC]||0))*1.1;
   const indicator=inds.map(i=>({name:i,max:gmax}));
   let data;
-  if(hasSeries){ const names=[...new Set(rows.map(r=>r[SC]))]; data=names.map((nm,ix)=>{ const m={}; rows.filter(r=>r[SC]===nm).forEach(r=>m[String(r[XC])]=+r[YC]||0); return {name:String(nm),value:inds.map(i=>m[i]??0),itemStyle:{color:PIE_PAL[ix%PIE_PAL.length]},areaStyle:{opacity:.1}}; }); }
+  if(hasSeries){ const _PP=chartPalette(v); const names=[...new Set(rows.map(r=>r[SC]))]; data=names.map((nm,ix)=>{ const m={}; rows.filter(r=>r[SC]===nm).forEach(r=>m[String(r[XC])]=+r[YC]||0); return {name:String(nm),value:inds.map(i=>m[i]??0),itemStyle:{color:_PP[ix%_PP.length]},areaStyle:{opacity:.1}}; }); }
   else { const m={}; rows.forEach(r=>m[String(r[XC])]=+r[YC]||0); data=[{value:inds.map(i=>m[i]??0),name:v.title||"valor",itemStyle:{color:v.color||chTok(v,"--k-series-1","#3D65A8")},areaStyle:{opacity:.2}}]; }
   ch.setOption({tooltip:{trigger:"item"},legend:hasSeries?{top:4,type:"scroll",textStyle:{fontSize:11}}:undefined,
     radar:{indicator,radius:"64%",center:["50%","56%"],axisName:{fontSize:11,color:"#444"},splitArea:{areaStyle:{color:["#ffffff","#f6f8fa"]}},splitLine:{lineStyle:{color:"#e2e7ea"}},axisLine:{lineStyle:{color:"#e2e7ea"}}},
@@ -2185,7 +2188,7 @@ function renderGauge(v,rows){ const ch=ensureEchart(v); if(!ch)return; const YC=
 /* ── Funnel: k (etapa), v; se ordena desc ── */
 function renderFunnel(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.length){ch.clear();return;}
   const XC=v.x2||"k",YC=v.y2||"v"; let data=rows.map(r=>({name:String(r[XC]),value:+r[YC]||0})).filter(d=>d.value>0).sort((a,b)=>b.value-a.value);
-  data=data.map((d,i)=>({...d,itemStyle:{color:PIE_PAL[i%PIE_PAL.length],borderColor:"#fff",borderWidth:1}}));
+  { const _PP=chartPalette(v); data=data.map((d,i)=>({...d,itemStyle:{color:_PP[i%_PP.length],borderColor:"#fff",borderWidth:1}})); }
   ch.setOption({tooltip:{trigger:"item",formatter:p=>`${esc(p.name)}: <b>${fmtValue(p.value,v.fmt)}</b>`},legend:{top:4,type:"scroll",textStyle:{fontSize:11}},
     series:[{type:"funnel",left:"8%",right:"8%",top:36,bottom:10,minSize:"16%",gap:2,sort:"descending",
       label:{show:true,position:"inside",formatter:"{b}",fontSize:11,color:"#fff",fontWeight:600},labelLine:{show:false},data}]},true);
@@ -2211,7 +2214,7 @@ function renderScatter(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!row
   const labFor=r=>{ if(dl==="name")return String(r[LC]??""); if(dl==="x")return fmtValue(+r[XC]||0,xf); if(dl==="y")return fmtValue(+r[YC]||0,yf); if(dl==="z")return fmtValue(+r[ZC]||0,zf); return ""; };
   const mk=r=>({value:[+r[XC]||0,+r[YC]||0,+r[ZC]||0],name:String(r[LC]??""),label:{show:dl!=="none",position:"right",fontSize:10,fontWeight:600,color:"#555",formatter:labFor(r)}});
   let series, legendShow=false;
-  if(groupBy){ legendShow=true; const names=[...new Set(rows.map(r=>r[groupBy]))]; series=names.map((nm,i)=>({name:String(nm),type:"scatter",symbolSize:p=>sym(p[2]),itemStyle:{color:(v.colors&&v.colors[i])||PIE_PAL[i%PIE_PAL.length],opacity:.82,borderColor:"#fff",borderWidth:1},data:rows.filter(r=>r[groupBy]===nm).map(mk)})); }
+  if(groupBy){ legendShow=true; const _PP=chartPalette(v); const names=[...new Set(rows.map(r=>r[groupBy]))]; series=names.map((nm,i)=>({name:String(nm),type:"scatter",symbolSize:p=>sym(p[2]),itemStyle:{color:(v.colors&&v.colors[i])||_PP[i%_PP.length],opacity:.82,borderColor:"#fff",borderWidth:1},data:rows.filter(r=>r[groupBy]===nm).map(mk)})); }
   else series=[{type:"scatter",symbolSize:p=>sym(p[2]),itemStyle:{color:v.color||chTok(v,"--k-series-1","#3D65A8"),opacity:.78,borderColor:"#fff",borderWidth:1},data:rows.map(mk)}];
   const note=(hasZ&&v.zName!==false)?(v.zName||"Producción"):null;
   ch.setOption({tooltip:{trigger:"item",formatter:p=>`<b>${esc(p.name)}</b><br>${esc(v.xName||"X")}: ${fmtValue(p.value[0],xf)}<br>${esc(v.yName||"Y")}: ${fmtValue(p.value[1],yf)}${hasZ?`<br>${esc(v.zName||"Tamaño")}: ${fmtValue(p.value[2],zf)}`:""}`},
