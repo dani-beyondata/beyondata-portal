@@ -1,0 +1,91 @@
+/* ════════════════════════════════════════════════════════════════════════
+   BeyonData · BI — REGISTRO DE TEMAS (datos, no motor)
+   El MOTOR (cómo se aplican estos tokens) vive en tool.html. Aquí solo el DATO.
+   Un tema setea los tokens de BASE; los de DOMINIO derivan de la base en el
+   :root de tool.html salvo que el tema los pise (p.ej. una paleta de series
+   propia). Azul BeyonData es el tema por defecto SIEMPRE.
+   A futuro: los temas custom (creados en el editor) se guardan en Supabase y
+   se fusionan con estos built-in en BD_THEMES.themes en runtime.
+
+   DICCIONARIO (un único set para toda la tool):
+   · Chasis    --k-bg --k-ink --k-mut --k-border --k-panel --k-rule --k-track --k-radius --k-font
+   · Semántico --k-good --k-warn --k-bad --k-accent  (+ -soft = fondo de píldora)
+   · Marca     --k-brand --k-brand-dark
+   · Gráficos  --k-series-1..8 --k-heat-from --k-heat-to --k-heat-mid --k-pos --k-neg
+   · Tablas    --k-grid --k-zebra --k-head-bg --k-head-ink --k-total-bg --k-total-ink
+   · Slicers   --k-chip-bg --k-chip-ink --k-chip-border --k-chip-sel-bg --k-chip-sel-ink
+   · Chrome    --k-topbar-bg --k-topbar-ink --k-canvas-bg --k-editor-bg --k-teal
+   ════════════════════════════════════════════════════════════════════════ */
+(function(){
+  // Paletas de series reutilizadas por los temas
+  const SERIES_AZUL = ["#3D65A8","#E0A800","#56B14E","#A0453D","#7B6FB0","#2BA8A0","#C77F3E","#8A8F98"];
+  const SERIES_SOBRIA = ["#1E3A5F","#5B7BA5","#9BB0CC","#C2A33E","#6E8F6A","#A66A5E","#7E7596","#9AA0A8"];
+
+  const THEMES = {
+    // ── DEFAULT · Azul BeyonData (valores actuales → cero cambio visual) ──
+    "azul-beyondata": { name:"Azul BeyonData", dark:false, tokens:{
+      // chasis
+      "--k-bg":"#ffffff", "--k-ink":"#1a1d24", "--k-mut":"#8a8f98",
+      "--k-border":"#d7dbe0", "--k-panel":"#faf9f9", "--k-rule":"#36383d",
+      "--k-track":"#e6e8ec", "--k-radius":"16px",
+      "--k-font":"'Segoe UI',Arial,sans-serif",
+      // semánticos (+ fondos suaves de píldora)
+      "--k-good":"#56B14E", "--k-good-soft":"#E9F5EA",
+      "--k-warn":"#E0A800", "--k-warn-soft":"#FCF3DA",
+      "--k-bad":"#A0453D",  "--k-bad-soft":"#FBECEA",
+      "--k-accent":"#3D65A8", "--k-accent-soft":"#EAF0FA",
+      // marca
+      "--k-brand":"#3D65A8", "--k-brand-dark":"#1E3A5F",
+      // gráficos
+      "--k-series-1":SERIES_AZUL[0],"--k-series-2":SERIES_AZUL[1],"--k-series-3":SERIES_AZUL[2],"--k-series-4":SERIES_AZUL[3],
+      "--k-series-5":SERIES_AZUL[4],"--k-series-6":SERIES_AZUL[5],"--k-series-7":SERIES_AZUL[6],"--k-series-8":SERIES_AZUL[7],
+      "--k-heat-from":"#EAF0FA","--k-heat-to":"#1E3A5F","--k-heat-mid":"#E0A800",
+      "--k-pos":"#56B14E","--k-neg":"#A0453D",
+      // tablas
+      "--k-grid":"#e6e8ec","--k-zebra":"#f6f8fa","--k-head-bg":"#1E3A5F","--k-head-ink":"#ffffff",
+      "--k-total-bg":"#eef1f6","--k-total-ink":"#1a1d24",
+      // slicers/chips
+      "--k-chip-bg":"#ffffff","--k-chip-ink":"#1a1d24","--k-chip-border":"#d7dbe0",
+      "--k-chip-sel-bg":"#3D65A8","--k-chip-sel-ink":"#ffffff",
+      // chrome
+      "--k-topbar-bg":"#1E3A5F","--k-topbar-ink":"#ffffff","--k-canvas-bg":"#eef1f4",
+      "--k-editor-bg":"#ffffff","--k-teal":"#12776b"
+    }},
+
+    // ── Minimal claro (gris sobrio, acento azul apagado) ──
+    "minimal-claro": { name:"Minimal claro", dark:false, tokens:{
+      "--k-bg":"#ffffff","--k-ink":"#222629","--k-mut":"#9aa0a6",
+      "--k-border":"#e7e9ec","--k-panel":"#f7f8f9","--k-rule":"#c7ccd1",
+      "--k-track":"#edeff2","--k-radius":"12px","--k-font":"'Segoe UI',Arial,sans-serif",
+      "--k-good":"#3F9D57","--k-good-soft":"#ECF5EE","--k-warn":"#C79400","--k-warn-soft":"#F7F0DA",
+      "--k-bad":"#B04A3F","--k-bad-soft":"#F6ECEA","--k-accent":"#4A6FA5","--k-accent-soft":"#EEF2F8",
+      "--k-brand":"#4A6FA5","--k-brand-dark":"#2C3E52",
+      "--k-series-1":SERIES_SOBRIA[0],"--k-series-2":SERIES_SOBRIA[1],"--k-series-3":SERIES_SOBRIA[2],"--k-series-4":SERIES_SOBRIA[3],
+      "--k-series-5":SERIES_SOBRIA[4],"--k-series-6":SERIES_SOBRIA[5],"--k-series-7":SERIES_SOBRIA[6],"--k-series-8":SERIES_SOBRIA[7],
+      "--k-heat-from":"#EEF2F8","--k-heat-to":"#2C3E52","--k-heat-mid":"#C79400","--k-pos":"#3F9D57","--k-neg":"#B04A3F",
+      "--k-grid":"#edeff2","--k-zebra":"#f7f8f9","--k-head-bg":"#2C3E52","--k-head-ink":"#ffffff",
+      "--k-total-bg":"#eef0f3","--k-total-ink":"#222629",
+      "--k-chip-bg":"#ffffff","--k-chip-ink":"#222629","--k-chip-border":"#e7e9ec","--k-chip-sel-bg":"#4A6FA5","--k-chip-sel-ink":"#ffffff",
+      "--k-topbar-bg":"#2C3E52","--k-topbar-ink":"#ffffff","--k-canvas-bg":"#f1f3f5","--k-editor-bg":"#ffffff","--k-teal":"#2f7d72"
+    }},
+
+    // ── Oscuro ──
+    "oscuro": { name:"Oscuro", dark:true, tokens:{
+      "--k-bg":"#171a21","--k-ink":"#e8eaed","--k-mut":"#9aa0ab",
+      "--k-border":"#2a2f3a","--k-panel":"#1e222b","--k-rule":"#3a4150",
+      "--k-track":"#2a2f3a","--k-radius":"16px","--k-font":"'Segoe UI',Arial,sans-serif",
+      "--k-good":"#5EC45A","--k-good-soft":"#1d2a1e","--k-warn":"#E7B53C","--k-warn-soft":"#2c2614",
+      "--k-bad":"#E0685C","--k-bad-soft":"#2c1b19","--k-accent":"#6C9BE6","--k-accent-soft":"#17233a",
+      "--k-brand":"#6C9BE6","--k-brand-dark":"#0E1A2E",
+      "--k-series-1":"#6C9BE6","--k-series-2":"#E7B53C","--k-series-3":"#5EC45A","--k-series-4":"#E0685C",
+      "--k-series-5":"#A99BE0","--k-series-6":"#4FC7BD","--k-series-7":"#E09A5A","--k-series-8":"#9aa0ab",
+      "--k-heat-from":"#17233a","--k-heat-to":"#6C9BE6","--k-heat-mid":"#E7B53C","--k-pos":"#5EC45A","--k-neg":"#E0685C",
+      "--k-grid":"#2a2f3a","--k-zebra":"#1b1f27","--k-head-bg":"#0E1A2E","--k-head-ink":"#e8eaed",
+      "--k-total-bg":"#20262f","--k-total-ink":"#e8eaed",
+      "--k-chip-bg":"#1e222b","--k-chip-ink":"#e8eaed","--k-chip-border":"#2a2f3a","--k-chip-sel-bg":"#6C9BE6","--k-chip-sel-ink":"#0E1A2E",
+      "--k-topbar-bg":"#0E1A2E","--k-topbar-ink":"#e8eaed","--k-canvas-bg":"#12151b","--k-editor-bg":"#1e222b","--k-teal":"#2BA8A0"
+    }}
+  };
+
+  window.BD_THEMES = { _default:"azul-beyondata", themes:THEMES };
+})();

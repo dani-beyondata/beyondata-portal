@@ -466,6 +466,7 @@ table.dt.mx.frz1 tbody tr.mx-sub td:first-child{background:var(--sub-bg,#f3f6f8)
 <!-- Portal BI: hereda la sesion de Supabase del portal (same-origin). Prepara window.sbClient para el paso 4. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../js/config.js"></script>
+<script src="themes.js"></script>
 <script>
 (async function(){
   const pill=()=>document.getElementById('bd-conn');
@@ -1744,7 +1745,17 @@ window.htmlUseSkel=()=>{ if($("e_sql")&&window.__htmlSkel){ $("e_sql").value=win
      columnas a slots; la tarjeta solo pinta y formatea números (cero cálculo/herencia en JS).
    - render(v,data,tk): pinta con los slots ya resueltos + tokens de tema. */
 let _kpiCols=[];                                  // columnas leídas de la SQL (modo columns), para el editor
-const KPI_THEMES={ default:{} };                 // seam de tema (de momento solo el look actual)
+/* ── Motor de temas (eje 2) ── Un único set de tokens --k-* para TODA la tool.
+   Los temas (dato) viven en themes.js (window.BD_THEMES); aquí solo se aplican.
+   applyTheme inyecta los tokens del tema (+ overrides) como variables CSS en :root;
+   todo lo que pinta con var(--k-*) los coge. Azul BeyonData por defecto. */
+const BD_THEME_DEFAULT=(window.BD_THEMES&&window.BD_THEMES._default)||"azul-beyondata";
+let BD_ACTIVE_THEME=BD_THEME_DEFAULT;
+function themeTokens(id){ const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; return ((T[id]||T[BD_THEME_DEFAULT]||{}).tokens)||{}; }
+function applyTheme(id,overrides){ BD_ACTIVE_THEME=id||BD_THEME_DEFAULT; const toks=Object.assign({},themeTokens(BD_ACTIVE_THEME),overrides||{}); const r=document.documentElement; for(const k in toks) r.style.setProperty(k,toks[k]); return BD_ACTIVE_THEME; }
+try{ applyTheme(BD_THEME_DEFAULT); }catch(e){}   // aplica el tema por defecto ya (mismos valores → cero cambio visual)
+// seam por-visual (override por tarjeta): se usará en F2; de momento global
+const KPI_THEMES={ default:{} };
 function kpiTokens(v){ return KPI_THEMES[v.theme||"default"]||KPI_THEMES.default; }
 /* Vía genérica (seam real, lista para los presets 'columns' cuando lleguen): 1 SQL → fila → slots */
 async function kpiFetchRow(v){ try{ const rows=await q(applyWhere(v.sql,null,v)); return rows[0]||{}; }catch(e){ return {}; } }
@@ -1893,7 +1904,7 @@ const KPI_PRESETS={
       return `<div style="box-sizing:border-box;height:100%;display:flex;flex-direction:column;justify-content:center;padding:16px;border:2px solid var(--k-border,#d7dbe0);border-radius:16px;background:var(--k-bg,#fff);font-family:var(--k-font,'Segoe UI',Arial,sans-serif)"><div style="font-size:13px;color:var(--k-mut,#8a8f98);margin-bottom:8px">${esc(data.label||"")}</div>${body}</div>`; } },
   sparkrows:{ name:"Scorecard con sparkline", dataMode:"columns",
     slots:[ {key:"label",label:"Título",type:"text",col:"lbl"},{key:"rows",label:"Filas (lbl|val|serie(coma) ; …)",type:"text",col:"rows",auto:true},{key:"col",label:"Color sparkline",type:"color",col:"col",auto:true} ],
-    render(v,data,tk){ const f=kpiSlotFmt(v,"rowval","int"); const c=data.col?String(data.col):"#3D65A8"; const rs=String(data.rows||"").split(";").filter(Boolean).map(r=>r.split("|"));
+    render(v,data,tk){ const f=kpiSlotFmt(v,"rowval","int"); const c=data.col?String(data.col):"var(--k-accent,#3D65A8)"; const rs=String(data.rows||"").split(";").filter(Boolean).map(r=>r.split("|"));
       const sp=arr=>{const a=String(arr||"").split(",").map(Number).filter(n=>!isNaN(n)); if(a.length<2)return ""; const mn=Math.min(...a),mx=Math.max(...a),rg=(mx-mn)||1; return "M "+a.map((y,i)=>(i/(a.length-1)*80).toFixed(1)+" "+(16-((y-mn)/rg)*14-1).toFixed(1)).join(" L ");};
       const body=rs.map(r=>`<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><span style="flex:1;font-size:12px;color:var(--k-ink,#1a1d24);overflow:hidden;white-space:nowrap">${esc(r[0]||'')}</span><svg viewBox="0 0 80 16" style="width:80px;height:16px;flex:0 0 80px"><path d="${sp(r[2])}" fill="none" stroke="${c}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg><span style="font-size:12px;font-weight:600;color:var(--k-ink,#1a1d24);width:62px;text-align:right">${esc(kfmt(+r[1],f))}</span></div>`).join("");
       return `<div style="box-sizing:border-box;height:100%;display:flex;flex-direction:column;justify-content:center;padding:16px;border:2px solid var(--k-border,#d7dbe0);border-radius:16px;background:var(--k-bg,#fff);font-family:var(--k-font,'Segoe UI',Arial,sans-serif)"><div style="font-size:13px;color:var(--k-mut,#8a8f98);margin-bottom:6px">${esc(data.label||"")}</div>${body}</div>`; } },
@@ -1904,7 +1915,7 @@ const KPI_PRESETS={
       return `<div style="box-sizing:border-box;height:100%;display:flex;flex-direction:column;justify-content:center;padding:16px;border:2px solid var(--k-border,#d7dbe0);border-radius:16px;background:var(--k-bg,#fff);font-family:var(--k-font,'Segoe UI',Arial,sans-serif)"><div style="font-size:13px;color:var(--k-mut,#8a8f98);margin-bottom:6px">${esc(data.label||"")}</div>${body}</div>`; } },
   histogram:{ name:"Histograma", dataMode:"columns",
     slots:[ {key:"label",label:"Etiqueta",type:"text",col:"lbl"},{key:"bins",label:"Frecuencias (n,n,…)",type:"text",col:"bins",auto:true},{key:"col",label:"Color",type:"color",col:"col",auto:true} ],
-    render(v,data,tk){ const bins=String(data.bins||"").split(",").map(Number).filter(n=>!isNaN(n)); const mx=Math.max(1,...bins); const c=data.col?String(data.col):"#3D65A8";
+    render(v,data,tk){ const bins=String(data.bins||"").split(",").map(Number).filter(n=>!isNaN(n)); const mx=Math.max(1,...bins); const c=data.col?String(data.col):"var(--k-accent,#3D65A8)";
       const bars=bins.map(x=>`<div style="flex:1;background:${c};height:${x/mx*100}%;border-radius:2px 2px 0 0"></div>`).join("");
       return `<div style="box-sizing:border-box;height:100%;display:flex;flex-direction:column;justify-content:center;padding:16px;border:2px solid var(--k-border,#d7dbe0);border-radius:16px;background:var(--k-bg,#fff);font-family:var(--k-font,'Segoe UI',Arial,sans-serif)"><div style="font-size:13px;color:var(--k-mut,#8a8f98);margin-bottom:8px">${esc(data.label||"")}</div><div style="display:flex;gap:2px;align-items:flex-end;height:72px">${bars}</div></div>`; } },
 };
