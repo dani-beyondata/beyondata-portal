@@ -12,6 +12,7 @@
    · Semántico --k-good --k-warn --k-bad --k-accent  (+ -soft = fondo de píldora)
    · Marca     --k-brand --k-brand-dark
    · Gráficos  --k-series-1..8 --k-heat-from --k-heat-to --k-heat-mid --k-pos --k-neg
+   · Ejes      --k-axis-line --k-axis-grid --k-axis-label
    · Tablas    --k-grid --k-zebra --k-head-bg --k-head-ink --k-total-bg --k-total-ink
    · Slicers   --k-chip-bg --k-chip-ink --k-chip-border --k-chip-sel-bg --k-chip-sel-ink
    · Chrome    --k-topbar-bg --k-topbar-ink --k-canvas-bg --k-editor-bg --k-teal
@@ -39,8 +40,9 @@
       // gráficos
       "--k-series-1":SERIES_AZUL[0],"--k-series-2":SERIES_AZUL[1],"--k-series-3":SERIES_AZUL[2],"--k-series-4":SERIES_AZUL[3],
       "--k-series-5":SERIES_AZUL[4],"--k-series-6":SERIES_AZUL[5],"--k-series-7":SERIES_AZUL[6],"--k-series-8":SERIES_AZUL[7],
-      "--k-heat-from":"#EAF0FA","--k-heat-to":"#1E3A5F","--k-heat-mid":"#E0A800",
+      "--k-heat-from":"#DBE7F7","--k-heat-to":"#1E3A5F","--k-heat-mid":"#E0A800",
       "--k-pos":"#56B14E","--k-neg":"#A0453D",
+      "--k-axis-line":"#6E7079","--k-axis-grid":"#E0E6F1","--k-axis-label":"#6E7079",
       // tablas
       "--k-grid":"#e6e8ec","--k-zebra":"#f6f8fa","--k-head-bg":"#1E3A5F","--k-head-ink":"#ffffff",
       "--k-total-bg":"#eef1f6","--k-total-ink":"#1a1d24",
@@ -63,6 +65,7 @@
       "--k-series-1":SERIES_SOBRIA[0],"--k-series-2":SERIES_SOBRIA[1],"--k-series-3":SERIES_SOBRIA[2],"--k-series-4":SERIES_SOBRIA[3],
       "--k-series-5":SERIES_SOBRIA[4],"--k-series-6":SERIES_SOBRIA[5],"--k-series-7":SERIES_SOBRIA[6],"--k-series-8":SERIES_SOBRIA[7],
       "--k-heat-from":"#EEF2F8","--k-heat-to":"#2C3E52","--k-heat-mid":"#C79400","--k-pos":"#3F9D57","--k-neg":"#B04A3F",
+      "--k-axis-line":"#c7ccd1","--k-axis-grid":"#edeff2","--k-axis-label":"#8a929b",
       "--k-grid":"#edeff2","--k-zebra":"#f7f8f9","--k-head-bg":"#2C3E52","--k-head-ink":"#ffffff",
       "--k-total-bg":"#eef0f3","--k-total-ink":"#222629",
       "--k-chip-bg":"#ffffff","--k-chip-ink":"#222629","--k-chip-border":"#e7e9ec","--k-chip-sel-bg":"#4A6FA5","--k-chip-sel-ink":"#ffffff",
@@ -80,6 +83,7 @@
       "--k-series-1":"#6C9BE6","--k-series-2":"#E7B53C","--k-series-3":"#5EC45A","--k-series-4":"#E0685C",
       "--k-series-5":"#A99BE0","--k-series-6":"#4FC7BD","--k-series-7":"#E09A5A","--k-series-8":"#9aa0ab",
       "--k-heat-from":"#17233a","--k-heat-to":"#6C9BE6","--k-heat-mid":"#E7B53C","--k-pos":"#5EC45A","--k-neg":"#E0685C",
+      "--k-axis-line":"#3a4150","--k-axis-grid":"#2a2f3a","--k-axis-label":"#9aa0ab",
       "--k-grid":"#2a2f3a","--k-zebra":"#1b1f27","--k-head-bg":"#0E1A2E","--k-head-ink":"#e8eaed",
       "--k-total-bg":"#20262f","--k-total-ink":"#e8eaed",
       "--k-chip-bg":"#1e222b","--k-chip-ink":"#e8eaed","--k-chip-border":"#2a2f3a","--k-chip-sel-bg":"#6C9BE6","--k-chip-sel-ink":"#0E1A2E",

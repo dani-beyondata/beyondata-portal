@@ -1489,7 +1489,8 @@ const SCALES={blue:{from:"#cfe3ff",to:"#0a3d91"},green:{from:"#d6f0dc",to:"#0f5f
 function hex2rgb(h){h=h.replace("#","");return[parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)];}
 function lerpColor(a,b,t){const A=hex2rgb(a),B=hex2rgb(b);return`rgb(${Math.round(A[0]+(B[0]-A[0])*t)},${Math.round(A[1]+(B[1]-A[1])*t)},${Math.round(A[2]+(B[2]-A[2])*t)})`;}
 function lightenHex(h){ h=String(h).replace("#",""); if(h.length===3)h=h.split("").map(c=>c+c).join(""); const r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16); const m=c=>Math.round(c+(255-c)*0.82); const hx=n=>n.toString(16).padStart(2,"0"); return "#"+hx(m(r))+hx(m(g))+hx(m(b)); }
-function resolveScale(cs){ if(!cs)return null; if(typeof cs==="string"){ if(SCALES[cs])return SCALES[cs]; if(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(cs))return {from:lightenHex(cs),to:cs}; return null; } if(cs&&cs.from&&cs.to)return cs; return null; }
+function brandHeat(v){ return {from:chTok(v,"--k-heat-from",SCALES.teal.from),to:chTok(v,"--k-heat-to",SCALES.teal.to)}; }   // B · heat por defecto ('teal') = tokens del tema
+function resolveScale(cs,v){ if(!cs)return null; if(typeof cs==="string"){ if(cs==="teal"&&v)return brandHeat(v); if(SCALES[cs])return SCALES[cs]; if(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(cs))return {from:lightenHex(cs),to:cs}; return null; } if(cs&&cs.from&&cs.to)return cs; return null; }
 /* #114 · heat de cualquier color: presets + «color…» (color picker). El motor ya acepta un hex suelto → rampa de un tinte claro a ese color. */
 function heatOptsSel(cur){ const isHex=typeof cur==="string"&&/^#/.test(cur); return Object.keys(SCALES).map(k=>`<option value="${k}" ${cur===k?"selected":""}>${k}</option>`).join("")+`<option value="__c" ${isHex?"selected":""}>color…</option>`; }
 function heatCtrlHTML(cls,cur,w,zeroLabel){ const isHex=typeof cur==="string"&&/^#/.test(cur); const z=zeroLabel||"heat…";
@@ -2027,7 +2028,7 @@ function renderChart(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
   else { const m={}; rows.forEach(r=>m[r[XC]]=r[YC]); let arr=cats.map(k=>{const _v=m[k];return _v==null?(baseLine?null:0):Number(_v);});
     if(v.sort==="desc"||v.sort==="asc"){ const idx=cats.map((k,i)=>i).sort((a,b)=>v.sort==="desc"?arr[b]-arr[a]:arr[a]-arr[b]); cats=idx.map(i=>cats[i]); arr=idx.map(i=>arr[i]); }
     const grad=(v.gradFrom&&v.gradTo&&!baseLine)?{type:"linear",x:0,y:0,x2:horiz?1:0,y2:horiz?0:1,colorStops:[{offset:0,color:v.gradFrom},{offset:1,color:v.gradTo}]}:null;
-    const scale=resolveScale(v.colorScale); let data; if(scale&&!baseLine&&!grad){const mn=Math.min(...arr),mx=Math.max(...arr);data=arr.map(val=>({value:val,itemStyle:{color:lerpColor(scale.from,scale.to,(val-mn)/((mx-mn)||1))}}));}else data=arr;
+    const scale=resolveScale(v.colorScale,v); let data; if(scale&&!baseLine&&!grad){const mn=Math.min(...arr),mx=Math.max(...arr);data=arr.map(val=>({value:val,itemStyle:{color:lerpColor(scale.from,scale.to,(val-mn)/((mx-mn)||1))}}));}else data=arr;
     series=[{type:baseLine?"line":"bar",smooth:baseLine,areaStyle:v.type==="area"?{opacity:.18}:undefined,itemStyle:{color:grad||v.color||chTok(v,"--k-series-1","#3D65A8"),borderRadius:baseLine?0:(horiz?[0,4,4,0]:[4,4,0,0])},lineStyle:{color:v.color||chTok(v,"--k-series-1","#3D65A8"),width:2},barWidth:v.barWidth||"58%",barCategoryGap:v.barCategoryGap,label:dataLabel(v,horiz,fmt),data}]; }
   if(v.barBorderWidth)series.forEach(s=>{ if(s.type==="bar")s.itemStyle=Object.assign({},s.itemStyle,{borderColor:v.barBorderColor||"#1E3A5F",borderWidth:+v.barBorderWidth}); });
   if(v.targetValue!=null&&v.targetValue!==""&&series.length){ const tv=+v.targetValue; series[0]=Object.assign({},series[0],{markLine:{silent:true,symbol:"none",data:[horiz?{xAxis:tv}:{yAxis:tv}],lineStyle:{type:"dashed",color:v.targetColor||chTok(v,"--k-bad","#A0453D"),width:2},label:{show:!!v.targetLabel,formatter:v.targetLabel||"",position:"insideEndTop",color:v.targetColor||chTok(v,"--k-bad","#A0453D"),fontSize:10}}}); }
@@ -2071,12 +2072,13 @@ function renderChart(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
       series.splice(series.indexOf(lo)+1,0,bandSeries);
     }
   }
-  const catAxis={type:"category",data:cats,axisTick:{show:false}},valAxis={type:"value",min:v.axisMin!=null?+v.axisMin:undefined,max:v.stack100?1:(v.axisMax!=null?+v.axisMax:undefined),nameTextStyle:{fontSize:10,color:"#8a929b"},axisLabel:{formatter:x=>fmtAxis(x,fmt)}};
+  const _axl=chTok(v,"--k-axis-line","#6E7079"),_axg=chTok(v,"--k-axis-grid","#E0E6F1"),_axt=chTok(v,"--k-axis-label","#6E7079"),_axn=chTok(v,"--k-mut","#8a929b");   // B · ejes por tokens
+  const catAxis={type:"category",data:cats,axisTick:{show:false},axisLine:{lineStyle:{color:_axl}},axisLabel:{color:_axt}},valAxis={type:"value",min:v.axisMin!=null?+v.axisMin:undefined,max:v.stack100?1:(v.axisMax!=null?+v.axisMax:undefined),nameTextStyle:{fontSize:10,color:_axn},axisLine:{lineStyle:{color:_axl}},splitLine:{lineStyle:{color:_axg}},axisLabel:{color:_axt,formatter:x=>fmtAxis(x,fmt)}};
   if(v.gridLines==="off")valAxis.splitLine={show:false}; else if(v.gridStyle||v.gridColor)valAxis.splitLine={show:true,lineStyle:{type:v.gridStyle==="dashed"?"dashed":"solid",color:v.gridColor||undefined}};
-  const valAxis2=dual?{type:"value",position:"right",min:v.axis2Min!=null?+v.axis2Min:undefined,max:v.axis2Max!=null?+v.axis2Max:undefined,name:v.y2Name||undefined,nameTextStyle:{fontSize:10,color:"#8a929b"},splitLine:{show:false},axisLabel:{formatter:x=>fmtAxis(x,fmt2)}}:null;
+  const valAxis2=dual?{type:"value",position:"right",min:v.axis2Min!=null?+v.axis2Min:undefined,max:v.axis2Max!=null?+v.axis2Max:undefined,name:v.y2Name||undefined,nameTextStyle:{fontSize:10,color:_axn},axisLine:{lineStyle:{color:_axl}},splitLine:{show:false},axisLabel:{color:_axt,formatter:x=>fmtAxis(x,fmt2)}}:null;
   if(dual&&v.alignTicks!==false){valAxis.alignTicks=true;valAxis2.alignTicks=true;}
   const yA=horiz?catAxis:(dual?[valAxis,valAxis2]:valAxis), xA=horiz?valAxis:catAxis;
-  const _setAxName=(ax,nm,which)=>{ if(!nm)return; const a=Array.isArray(ax)?ax[0]:ax; a.name=nm; a.nameLocation="middle"; a.nameGap=which==="y"?52:26; if(which==="y")a.nameRotate=90; a.nameTextStyle=Object.assign({fontSize:10,color:"#8a929b"},a.nameTextStyle); };
+  const _setAxName=(ax,nm,which)=>{ if(!nm)return; const a=Array.isArray(ax)?ax[0]:ax; a.name=nm; a.nameLocation="middle"; a.nameGap=which==="y"?52:26; if(which==="y")a.nameRotate=90; a.nameTextStyle=Object.assign({fontSize:10,color:_axn},a.nameTextStyle); };
   _setAxName(xA,v.xName,"x"); _setAxName(yA,v.yName,"y");
   const _hideAx=(ax,hide)=>{ if(!hide)return; const a=Array.isArray(ax)?ax[0]:ax; a.axisLabel=Object.assign({},a.axisLabel,{show:false}); a.axisLine={show:false}; a.axisTick={show:false}; };
   _hideAx(xA,v.hideXAxis); _hideAx(yA,v.hideYAxis);
@@ -2096,7 +2098,7 @@ const PIE_PAL=["#3D65A8","#2563eb","#E0A800","#A0453D","#56B14E","#7C3AED","#1E3
 function pieColors(v,rows,YC){ const n=rows.length,vals=rows.map(r=>+r[YC]); const pal=v.palette||(v.blue?"blue":"multi");
   if(pal==="blue")return rows.map((r,i)=>blueScale(n,i));
   if(pal==="single")return rows.map(()=>v.color||chTok(v,"--k-series-1","#3D65A8"));
-  if(pal==="scale"){ const sc=resolveScale(v.colorScale)||SCALES.teal; const mn=Math.min(...vals),mx=Math.max(...vals); return vals.map(val=>lerpColor(sc.from,sc.to,(val-mn)/((mx-mn)||1))); }
+  if(pal==="scale"){ const sc=resolveScale(v.colorScale,v)||brandHeat(v); const mn=Math.min(...vals),mx=Math.max(...vals); return vals.map(val=>lerpColor(sc.from,sc.to,(val-mn)/((mx-mn)||1))); }
   const P=(v.colors&&v.colors.length)?v.colors:chartPalette(v); return rows.map((r,i)=>P[i%P.length]); }
 function renderPie(v,rows){ const ch=ensureEchart(v); if(!ch)return; const XC=v.x2||"k",YC=v.y2||"v"; rows=applyGroupOther(rows,v.group,XC,YC);
   if(v.pieSort==="desc"||v.pieSort==="asc"){ rows=rows.slice().sort((a,b)=>{const d=(+b[YC]||0)-(+a[YC]||0);return v.pieSort==="asc"?-d:d;}); }
@@ -2169,7 +2171,7 @@ function renderRadar(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
   if(hasSeries){ const _PP=chartPalette(v); const names=[...new Set(rows.map(r=>r[SC]))]; data=names.map((nm,ix)=>{ const m={}; rows.filter(r=>r[SC]===nm).forEach(r=>m[String(r[XC])]=+r[YC]||0); return {name:String(nm),value:inds.map(i=>m[i]??0),itemStyle:{color:_PP[ix%_PP.length]},areaStyle:{opacity:.1}}; }); }
   else { const m={}; rows.forEach(r=>m[String(r[XC])]=+r[YC]||0); data=[{value:inds.map(i=>m[i]??0),name:v.title||"valor",itemStyle:{color:v.color||chTok(v,"--k-series-1","#3D65A8")},areaStyle:{opacity:.2}}]; }
   ch.setOption({tooltip:{trigger:"item"},legend:hasSeries?{top:4,type:"scroll",textStyle:{fontSize:11}}:undefined,
-    radar:{indicator,radius:"64%",center:["50%","56%"],axisName:{fontSize:11,color:"#444"},splitArea:{areaStyle:{color:["#ffffff","#f6f8fa"]}},splitLine:{lineStyle:{color:"#e2e7ea"}},axisLine:{lineStyle:{color:"#e2e7ea"}}},
+    radar:{indicator,radius:"64%",center:["50%","56%"],axisName:{fontSize:11,color:chTok(v,"--k-axis-label","#444")},splitArea:{areaStyle:{color:[chTok(v,"--k-bg","#ffffff"),chTok(v,"--k-zebra","#f6f8fa")]}},splitLine:{lineStyle:{color:chTok(v,"--k-axis-grid","#e2e7ea")}},axisLine:{lineStyle:{color:chTok(v,"--k-axis-grid","#e2e7ea")}}},
     series:[{type:"radar",data,symbolSize:4,lineStyle:{width:2},tooltip:{valueFormatter:x=>fmtValue(x,v.fmt)}}]},true);
   ch.off("click"); applyEch(v); ch.resize(); }
 /* ── Gauge: 1 valor (v) contra un máximo (fmt pct → 0..1) ── */
@@ -2220,7 +2222,7 @@ function renderScatter(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!row
   ch.setOption({tooltip:{trigger:"item",formatter:p=>`<b>${esc(p.name)}</b><br>${esc(v.xName||"X")}: ${fmtValue(p.value[0],xf)}<br>${esc(v.yName||"Y")}: ${fmtValue(p.value[1],yf)}${hasZ?`<br>${esc(v.zName||"Tamaño")}: ${fmtValue(p.value[2],zf)}`:""}`},
     legend:legendShow?{top:4,type:"scroll",textStyle:{fontSize:11}}:undefined,
     grid:{left:70,right:22,top:legendShow?34:14,bottom:40},
-    graphic:note?[{type:"text",right:10,bottom:6,style:{text:"●  tamaño = "+note,fontSize:10,fill:"#8a929b"}}]:undefined,
+    graphic:note?[{type:"text",right:10,bottom:6,style:{text:"●  tamaño = "+note,fontSize:10,fill:chTok(v,"--k-mut","#8a929b")}}]:undefined,
     xAxis:{type:"value",name:v.xName||undefined,nameLocation:"middle",nameGap:24,nameTextStyle:{fontSize:11,color:"#6b7a82"},axisLabel:{formatter:x=>fmtAxis(x,xf)},splitLine:{lineStyle:{color:"#eef1f4"}}},
     yAxis:{type:"value",name:v.yName||undefined,nameLocation:"middle",nameGap:50,nameRotate:90,nameTextStyle:{fontSize:11,color:"#6b7a82"},axisLabel:{formatter:x=>fmtAxis(x,yf)},splitLine:{lineStyle:{color:"#eef1f4"}}},
     series},true);
@@ -2230,21 +2232,21 @@ function renderCalheat(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!row
   const DC=v.dateCol||"d",YC=v.y2||"v"; const data=rows.map(r=>[String(r[DC]).slice(0,10),+r[YC]||0]);
   const dates=data.map(d=>d[0]).sort(); const y0=dates[0].slice(0,4),y1=dates[dates.length-1].slice(0,4);
   const range=(y0===y1)?y0:[dates[0],dates[dates.length-1]]; const vals=data.map(d=>d[1]); const mn=Math.min(...vals),mx=Math.max(...vals);
-  const sc=resolveScale(v.colorScale)||SCALES.teal;
+  const sc=resolveScale(v.colorScale,v)||brandHeat(v);
   ch.setOption({tooltip:{trigger:"item",formatter:p=>`${p.value[0]}: <b>${fmtValue(p.value[1],v.fmt)}</b>`},
     visualMap:{min:mn,max:mx,calculable:true,orient:"horizontal",left:"center",bottom:4,itemWidth:12,itemHeight:90,textStyle:{fontSize:10},inRange:{color:[sc.from,sc.to]}},
-    calendar:{top:28,left:34,right:16,bottom:50,cellSize:["auto",14],range,itemStyle:{borderWidth:1,borderColor:"#fff"},yearLabel:{show:false},dayLabel:{fontSize:9,color:"#8a929b",firstDay:1},monthLabel:{fontSize:10,color:"#6b7a82"},splitLine:{lineStyle:{color:"#cdd6dd"}}},
+    calendar:{top:28,left:34,right:16,bottom:50,cellSize:["auto",14],range,itemStyle:{borderWidth:1,borderColor:"#fff"},yearLabel:{show:false},dayLabel:{fontSize:9,color:chTok(v,"--k-mut","#8a929b"),firstDay:1},monthLabel:{fontSize:10,color:chTok(v,"--k-axis-label","#6b7a82")},splitLine:{lineStyle:{color:chTok(v,"--k-axis-grid","#cdd6dd")}}},
     series:[{type:"heatmap",coordinateSystem:"calendar",data}]},true);
   ch.off("click"); applyEch(v); ch.resize(); }
 let _worldMapP=null;
 function ensureWorldMap(){ if(_worldMapP)return _worldMapP; _worldMapP=fetch((window.BD_LIBS&&BD_LIBS.worldMap)||"./lib/world.geo.json").then(r=>r.json()).then(j=>{echarts.registerMap("world",j);return true;}); return _worldMapP; }
 async function renderMap(v,rows){ const ch=ensureEchart(v); if(!ch)return; await ensureWorldMap(); const XC=v.x2||"k",YC=v.y2||"v",fmt=v.fmt||"int";
   const data=rows.filter(r=>r[XC]!=null).map(r=>({name:r[XC],value:+r[YC]})); const vals=data.map(d=>d.value); const mn=vals.length?Math.min(...vals):0,mx=vals.length?Math.max(...vals):1;
-  const sc=resolveScale(v.colorScale)||SCALES.teal;
+  const sc=resolveScale(v.colorScale,v)||brandHeat(v);
   const vm=(v.vmType==="piecewise")?{type:"piecewise",min:mn,max:mx,splitNumber:5}:{type:"continuous",min:mn,max:(mx>mn?mx:mn+1),calculable:true};
   ch.setOption({ backgroundColor:"transparent",
     tooltip:{trigger:"item",formatter:p=>`${p.name}: ${(p.value==null||isNaN(p.value))?"–":fmtValue(p.value,fmt)}`},
-    visualMap: v.legend===false?undefined:Object.assign({left:8,bottom:8,itemWidth:12,inRange:{color:[sc.from,sc.to]},text:["alto","bajo"],textStyle:{fontSize:10,color:"#5d7079"}},vm),
+    visualMap: v.legend===false?undefined:Object.assign({left:8,bottom:8,itemWidth:12,inRange:{color:[sc.from,sc.to]},text:["alto","bajo"],textStyle:{fontSize:10,color:chTok(v,"--k-axis-label","#5d7079")}},vm),
     series:[{ type:"map", map:"world", roam:v.roam!==false, scaleLimit:{min:1,max:12},
       itemStyle:{borderColor:"#fff",borderWidth:.5,areaColor:"#eef2f3"},
       emphasis:{label:{show:false},itemStyle:{areaColor:"#E0A800"}},
