@@ -88,6 +88,34 @@
       "--k-total-bg":"#20262f","--k-total-ink":"#e8eaed",
       "--k-chip-bg":"#1e222b","--k-chip-ink":"#e8eaed","--k-chip-border":"#2a2f3a","--k-chip-sel-bg":"#6C9BE6","--k-chip-sel-ink":"#0E1A2E",
       "--k-topbar-bg":"#0E1A2E","--k-topbar-ink":"#e8eaed","--k-canvas-bg":"#12151b","--k-editor-bg":"#1e222b","--k-teal":"#2BA8A0"
+    }},
+
+    // ── Crema editorial (blanco cálido sobre crema · acento azul apagado · semánticos terrosos) ──
+    "crema-editorial": { name:"Crema editorial", dark:false, tokens:{
+      // chasis — tarjetas blanco cálido, lienzo crema, tinta espresso
+      "--k-bg":"#FFFDF8","--k-ink":"#2C2A24","--k-mut":"#948B7B",
+      "--k-border":"#E8E1D2","--k-panel":"#FBF7EF","--k-rule":"#D8D0C0",
+      "--k-track":"#ECE5D6","--k-radius":"14px","--k-font":"'Segoe UI',system-ui,Arial,sans-serif",
+      // semánticos terrosos + soft (tinte cálido)
+      "--k-good":"#5E8C55","--k-good-soft":"#EAF0E4","--k-warn":"#C39A3C","--k-warn-soft":"#F6EFD9",
+      "--k-bad":"#B0574A","--k-bad-soft":"#F4E4DE","--k-accent":"#5A7A9E","--k-accent-soft":"#E7ECF2",
+      // marca — acento azul apagado
+      "--k-brand":"#5A7A9E","--k-brand-dark":"#33465C",
+      // gráficos — paleta terrosa/apagada coherente
+      "--k-series-1":"#5A7A9E","--k-series-2":"#C39A3C","--k-series-3":"#6E9064","--k-series-4":"#BC6F55",
+      "--k-series-5":"#8A6E90","--k-series-6":"#4E8F88","--k-series-7":"#B08A5A","--k-series-8":"#9A9080",
+      "--k-heat-from":"#EFEADD","--k-heat-to":"#33465C","--k-heat-mid":"#C39A3C",
+      "--k-pos":"#5E8C55","--k-neg":"#B0574A",
+      "--k-axis-line":"#BBAF9C","--k-axis-grid":"#ECE5D6","--k-axis-label":"#948B7B",
+      // tablas
+      "--k-grid":"#E8E1D2","--k-zebra":"#FAF6EE","--k-head-bg":"#33465C","--k-head-ink":"#ffffff",
+      "--k-total-bg":"#F0E9DB","--k-total-ink":"#33465C",
+      // slicers
+      "--k-chip-bg":"#FFFDF8","--k-chip-ink":"#2C2A24","--k-chip-border":"#E8E1D2",
+      "--k-chip-sel-bg":"#5A7A9E","--k-chip-sel-ink":"#ffffff",
+      // chrome — barra carbón cálido, lienzo crema
+      "--k-topbar-bg":"#3A352C","--k-topbar-ink":"#F5EFE3","--k-canvas-bg":"#F4EEE1",
+      "--k-editor-bg":"#FBF7EF","--k-teal":"#4E8F88"
     }}
   };
 
