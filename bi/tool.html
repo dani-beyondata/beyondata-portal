@@ -146,7 +146,7 @@
   .guide.v{width:1px;top:0;bottom:0} .guide.h{height:1px;left:0;right:0}
   .gcard{position:absolute;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:0 1px 2px rgba(16,40,50,.05);overflow:hidden;display:flex;flex-direction:column}
   .gcard.sel{outline:2px solid var(--accent);outline-offset:1px}
-  .gcard.kpi,.gcard.html,.gcard.text,.gcard.slicer,.gcard.metricgroup,.gcard.resultfilter,.gcard.button{background:transparent;border:none;box-shadow:none;overflow:visible}
+  .gcard.kpi,.gcard.html,.gcard.text,.gcard.slicer,.gcard.metricgroup,.gcard.resultfilter,.gcard.button,.gcard.pagenav{background:transparent;border:none;box-shadow:none;overflow:visible}
   .gdrag{position:absolute;top:0;left:0;right:0;height:16px;cursor:move;z-index:4}
   .gcard:hover .gdrag{background:linear-gradient(#3D65A814,transparent)}
   .gdrag{height:22px}
@@ -164,7 +164,7 @@
   #exptoast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#1E3A5F;color:#fff;padding:8px 16px;border-radius:9px;font-size:13px;z-index:220;box-shadow:0 6px 24px rgba(16,40,50,.22);opacity:0;transition:opacity .15s}
   #exptoast.on{opacity:1}
   .vbody{flex:1;min-height:0;padding:4px 8px 8px;overflow:auto}
-  .gcard.kpi .vbody,.gcard.html .vbody,.gcard.button .vbody{padding:0;overflow:visible}
+  .gcard.kpi .vbody,.gcard.html .vbody,.gcard.button .vbody,.gcard.pagenav .vbody{padding:0;overflow:visible}
   .gcard.text .vbody{padding:10px 12px}
   .gcard.slicer .vbody{padding:0}
   .slcard{height:100%;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px 10px;overflow:auto}
@@ -1566,7 +1566,7 @@ function applyVisualBox(card,v){ const b=vBox(v); if(!b)return; const s=card.sty
   if(b.opacity!=null) s.opacity=b.opacity;
   if(b.bg!=null||b.border!=null||b.bgImage) s.overflow="hidden"; }
 /* ── Estilo del título (va en .ghead) y estilo de caja por visual, con controles (no JSON) ── */
-const BARE_TYPES=['kpi','html','text','slicer','metricgroup','resultfilter','button'];
+const BARE_TYPES=['kpi','html','text','slicer','metricgroup','resultfilter','button','pagenav'];
 function titleStyle(v){ let s=""; if(v.titleAlign)s+="text-align:"+v.titleAlign+";"; if(v.titleColor)s+="color:"+v.titleColor+";"; if(v.titleSize)s+="font-size:"+v.titleSize+"px;"; return s; }
 function gheadHTML(v){ if(v.hideTitle)return ""; const ts=titleStyle(v); return `<div class="ghead"><div class="t" style="${ts}">${esc(v.title||"")}</div>${v.subtitle?`<div class="st" style="${v.titleAlign?"text-align:"+v.titleAlign+";":""}">${esc(v.subtitle)}</div>`:""}</div>`; }
 const BOX_SHADOWS={none:"none",suave:"0 1px 3px rgba(16,40,50,.08)",media:"0 2px 10px rgba(16,40,50,.12)",fuerte:"0 6px 22px rgba(16,40,50,.18)"};
@@ -1682,11 +1682,11 @@ window.editCanvas=()=>{ const p=CP(); const c=canvasModel(p)||canvasDefault(); c
     <button class="danger" onclick="clearCanvas()">Quitar (default)</button></div>`);
   const d=$("cv_type"); if(d){ d.value=b.type||"none"; } const dm=$("cv_mode"); if(dm){ dm.value=(p.canvasMode==="free")?"free":"page"; } cvTypeUI(); };
 function buildCardEl(v){
-  const card=document.createElement("div"); card.className="gcard "+(['kpi','html','text','slicer','metricgroup','resultfilter','button'].includes(v.type)?v.type:""); card.dataset.id=v.id;
+  const card=document.createElement("div"); card.className="gcard "+(['kpi','html','text','slicer','metricgroup','resultfilter','button','pagenav'].includes(v.type)?v.type:""); card.dataset.id=v.id;
   card.style.cssText=`left:${v.x}px;top:${v.y}px;width:${v.w}px;height:${v.h}px`;
   applyVisualBox(card,v);
   card.innerHTML=`<div class="gdrag"></div>${canExportVisual(v)?`<span class="gexp" onclick="exportMenu(event,'${v.id}')" title="Descargar datos">⬇</span>`:""}<div class="gctrl">${canExportVisual(v)?`<span onclick="exportMenu(event,'${v.id}')" title="Exportar datos">⬇</span>`:""}${v.type==="slicer"?`<span onclick="moveSlicer('${v.id}','panel')" title="al panel">↙</span>`:""}<span onclick="editVisual('${v.id}')">✎</span><span onclick="dupVisual('${v.id}')">⧉</span><span onclick="delVisual('${v.id}')">🗑</span></div>`+
-    ((['kpi','html','slicer','text','metricgroup','resultfilter','button'].includes(v.type))?'':gheadHTML(v))+
+    ((['kpi','html','slicer','text','metricgroup','resultfilter','button','pagenav'].includes(v.type))?'':gheadHTML(v))+
     `<div class="vbody" id="body_${v.id}"></div><div class="rz"></div>`;
   applyVisualTheme(v,card);   // F2c: tema propio del visual (si lo tiene) sobre :root
   return card;
@@ -2861,9 +2861,9 @@ window.resetVisualToken=(id,tok)=>{ const v=CP().visuals.find(x=>x.id===id); if(
 window.clearVisualOverrides=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; delete v.themeOv; _visualThemeChanged(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
 window.closeDrawer=()=>$("drawer").classList.remove("open");
 const MENU_LABELS={bar:"Barras",line:"Líneas",area:"Área",combo:"Combo (barras + línea)",donut:"Donut",pie:"Tarta",map:"Mapa de países",sankey:"Sankey (flujos)",waterfall:"Waterfall (cascada)",treemap:"Treemap (jerarquía)",gauge:"Gauge (indicador)",funnel:"Funnel (embudo)",pareto:"Pareto",radar:"Radar",scatter:"Dispersión / burbujas",calheat:"Calendario (heatmap)",table:"Tabla",matrix:"Matriz",kpi:"KPI (clásico)",html:"HTML (plantilla + SQL)",metricgroup:"Grupo de métrica · chips (SQL por gráfico)",resultfilter:"Filtro de resultado · recorta filas (WHERE IN)"};
-const MENU_GROUPS=[["Gráficos",["bar","line","area","combo","donut","pie","map"]],["Flujo y jerarquía",["sankey","waterfall","treemap"]],["KPI y distribución",["gauge","funnel","pareto","radar"]],["Relación y calendario",["scatter","calheat"]],["Tabla y matriz",["table","matrix"]],["Tarjetas / HTML",["kpi","html","text"]],["Métrica y resultado",["metricgroup","resultfilter"]],["Navegación",["button"]]];
-const MENU_SHORT={bar:"Barras",line:"Líneas",area:"Área",combo:"Combo",donut:"Donut",pie:"Tarta",map:"Mapa",sankey:"Sankey",waterfall:"Waterfall",treemap:"Treemap",gauge:"Gauge",funnel:"Funnel",pareto:"Pareto",radar:"Radar",scatter:"Dispersión",calheat:"Calendario",table:"Tabla",matrix:"Matriz",kpi:"KPI",html:"HTML",text:"Texto",metricgroup:"Grupo métrica",resultfilter:"Filtro result.",slicer:"Slicer",parameter:"Parámetro",button:"Botón"};
-const MENU_TIPS={bar:"k, v (+ series)",line:"k, v",area:"k, v",combo:"k, series, v",donut:"k, v",pie:"k, v",map:"k = país, v = valor",sankey:"source, target, v",waterfall:"k, v (Δ)",treemap:"k, group, v",gauge:"1 fila · v",funnel:"k, v",pareto:"k, v",radar:"k, v (+series)",scatter:"x, y (+z, k)",calheat:"d, v",table:"columnas libres",matrix:"row, col, v",html:"1 fila · plantilla [[col]]",text:"HTML libre",metricgroup:"chips · SQL por gráfico",resultfilter:"recorta filas (WHERE IN)",slicer:"filtra la página por una columna",parameter:"valor reutilizable · $param",button:"navega a una página"};
+const MENU_GROUPS=[["Gráficos",["bar","line","area","combo","donut","pie","map"]],["Flujo y jerarquía",["sankey","waterfall","treemap"]],["KPI y distribución",["gauge","funnel","pareto","radar"]],["Relación y calendario",["scatter","calheat"]],["Tabla y matriz",["table","matrix"]],["Tarjetas / HTML",["kpi","html","text"]],["Métrica y resultado",["metricgroup","resultfilter"]],["Navegación",["button","pagenav"]]];
+const MENU_SHORT={bar:"Barras",line:"Líneas",area:"Área",combo:"Combo",donut:"Donut",pie:"Tarta",map:"Mapa",sankey:"Sankey",waterfall:"Waterfall",treemap:"Treemap",gauge:"Gauge",funnel:"Funnel",pareto:"Pareto",radar:"Radar",scatter:"Dispersión",calheat:"Calendario",table:"Tabla",matrix:"Matriz",kpi:"KPI",html:"HTML",text:"Texto",metricgroup:"Grupo métrica",resultfilter:"Filtro result.",slicer:"Slicer",parameter:"Parámetro",button:"Botón",pagenav:"Navegador"};
+const MENU_TIPS={bar:"k, v (+ series)",line:"k, v",area:"k, v",combo:"k, series, v",donut:"k, v",pie:"k, v",map:"k = país, v = valor",sankey:"source, target, v",waterfall:"k, v (Δ)",treemap:"k, group, v",gauge:"1 fila · v",funnel:"k, v",pareto:"k, v",radar:"k, v (+series)",scatter:"x, y (+z, k)",calheat:"d, v",table:"columnas libres",matrix:"row, col, v",html:"1 fila · plantilla [[col]]",text:"HTML libre",metricgroup:"chips · SQL por gráfico",resultfilter:"recorta filas (WHERE IN)",slicer:"filtra la página por una columna",parameter:"valor reutilizable · $param",button:"navega a una página",pagenav:"un botón por página"};
 const MENU_ICONS={
   bar:'<rect x="7" y="26" width="7" height="15" rx="1.5"/><rect x="20" y="16" width="7" height="25" rx="1.5"/><rect x="33" y="9" width="7" height="32" rx="1.5"/>',
   line:'<polyline points="7,34 18,22 28,28 41,11"/><circle cx="18" cy="22" r="2.4" fill="currentColor" stroke="none"/><circle cx="28" cy="28" r="2.4" fill="currentColor" stroke="none"/><circle cx="41" cy="11" r="2.4" fill="currentColor" stroke="none"/>',
@@ -2879,6 +2879,7 @@ const MENU_ICONS={
   metricgroup:'<rect x="7" y="19" width="15" height="11" rx="5.5" fill="currentColor" fill-opacity=".16"/><rect x="7" y="19" width="15" height="11" rx="5.5"/><rect x="25" y="19" width="16" height="11" rx="5.5"/>',
   resultfilter:'<path d="M9 12 L39 12 L28 25 L28 38 L20 33 L20 25 Z"/>',
   button:'<rect x="7" y="17" width="34" height="15" rx="4.5" fill="currentColor" fill-opacity=".14"/><rect x="7" y="17" width="34" height="15" rx="4.5"/><path d="M19 24 h8"/><path d="M24 21 l3 3 -3 3"/>',
+  pagenav:'<rect x="6" y="20" width="10" height="9" rx="2.5" fill="currentColor" fill-opacity=".16"/><rect x="6" y="20" width="10" height="9" rx="2.5"/><rect x="19" y="20" width="10" height="9" rx="2.5"/><rect x="32" y="20" width="10" height="9" rx="2.5"/>',
   slicer:'<rect x="9" y="11" width="30" height="26" rx="3"/><rect x="13" y="16" width="4" height="4" rx="1" fill="currentColor" stroke="none"/><line x1="21" y1="18" x2="34" y2="18"/><rect x="13" y="24" width="4" height="4" rx="1" fill="currentColor" stroke="none"/><line x1="21" y1="26" x2="34" y2="26"/>',
   parameter:'<circle cx="16" cy="24" r="5"/><circle cx="33" cy="24" r="5"/><line x1="7" y1="24" x2="11" y2="24"/><line x1="21" y1="24" x2="28" y2="24"/><line x1="38" y1="24" x2="41" y2="24"/>',
   sankey:'<rect x="6" y="11" width="5" height="10" rx="1"/><rect x="6" y="27" width="5" height="10" rx="1"/><rect x="37" y="18" width="5" height="12" rx="1"/><path d="M11 16 C24 16 24 24 37 24" fill="none"/><path d="M11 32 C24 32 24 24 37 24" fill="none"/>',
@@ -3505,6 +3506,7 @@ const VIS={
   resultfilter:{engine:"html",menu:true,needsRows:false,effects:false,content:null,title:"none",shape:"",render:renderResultFilter,formato:fmtResultFilter,read:readResultFilter,defaults:()=>({type:"resultfilter",w:620,h:90,label:"Ver",disp:"chips",selected:[],options:[{value:"ytd",label:"YTD"},{value:"lytd",label:"LYTD"},{value:"yoy",label:"YoY"}]})},
   slicer:{engine:"html",menu:false,needsRows:false,effects:false,content:null,title:"none",slicer:true,shape:"",render:renderSlicer,formato:null,read:readSlicer},
   button:{engine:"html",menu:true,needsRows:false,effects:false,content:null,title:"none",shape:"",render:renderButton,formato:fmtButton,read:readButton,defaults:()=>({type:"button",w:200,h:52,label:"Ir a página",act:"page",target:"",bg:"#3D65A8",fg:"#ffffff",radius:10,fsize:15})},
+  pagenav:{engine:"html",menu:true,needsRows:false,effects:false,content:null,title:"none",shape:"",render:renderPageNav,formato:fmtPageNav,read:readPageNav,defaults:()=>({type:"pagenav",w:520,h:52,pages:"all",orient:"row",gap:6,bg:"#eef2f8",fg:"#33465C",selBg:"#3D65A8",selFg:"#ffffff",radius:8,fsize:14})},
 };
 const SHAPE=Object.fromEntries(Object.entries(VIS).map(([k,d])=>[k,d.shape||""]));
 /* ═ Botón de navegación (tipo de visual) ═ */
@@ -3541,6 +3543,36 @@ function readButton(v){ if($("e_btnlabel"))v.label=$("e_btnlabel").value;
   if($("e_btnbdc"))v.bdc=$("e_btnbdc").value; if($("e_btnbdw"))v.bdw=+$("e_btnbdw").value||0;
   if($("e_btnradius"))v.radius=+$("e_btnradius").value; if($("e_btnfsize"))v.fsize=+$("e_btnfsize").value||15;
   if($("e_btnbold"))v.bold=$("e_btnbold").value==='1'; if($("e_btnalign"))v.align=$("e_btnalign").value; }
+/* ═ Navegador de páginas (un botón por página, auto) ═ */
+function navPages(v){ const all=DASH.pages||[]; if(!v.pages||v.pages==="all")return all; const set=new Set(v.pages); return all.filter(p=>set.has(p.id)); }
+function renderPageNav(v){ const el=$("body_"+v.id); if(!el)return;
+  const ps=navPages(v), vert=v.orient==="col", curId=(CP()||{}).id;
+  const bg=v.bg||"#eef2f8", fg=v.fg||"var(--k-ink,#33465C)", selBg=v.selBg||"var(--k-accent,#3D65A8)", selFg=v.selFg||"#ffffff";
+  const rad=v.radius!=null?v.radius:8, fs=v.fsize||14, fw=v.bold===false?500:600, gap=v.gap!=null?v.gap:6, bdw=v.bdw!=null?v.bdw:0, bdc=v.bdc||"transparent";
+  const wrap=`display:flex;flex-direction:${vert?"column":"row"};flex-wrap:${vert?"nowrap":"wrap"};gap:${gap}px;align-items:stretch;width:100%;height:100%;overflow:auto`;
+  const btns=ps.map(p=>{ const on=p.id===curId;
+      const st=`display:flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;padding:7px 14px;border-radius:${rad}px;background:${on?selBg:bg};color:${on?selFg:fg};border:${bdw}px solid ${bdc};font-size:${fs}px;font-weight:${fw};font-family:var(--k-font,'Segoe UI',Arial,sans-serif);cursor:pointer;user-select:none;white-space:nowrap`;
+      return `<div class="pnav-btn" style="${st}" onclick="navGo('${p.id}',event)">${p.icon?esc(p.icon)+" ":""}${esc(p.name)}</div>`; }).join("");
+  el.innerHTML=`<div style="${wrap}">${btns}</div>`; }
+window.navGo=(pid,ev)=>{ if(ev)ev.stopPropagation(); if(MODE==='edit')return; const i=(DASH.pages||[]).findIndex(p=>p.id===pid); if(i>=0&&i!==DASH.active)switchPage(i); };
+function fmtPageNav(v){ const sel=v.pages&&v.pages!=="all"; return `
+  <label>Páginas</label><select id="e_navpages" onchange="navPagesUI()"><option value="all" ${!sel?'selected':''}>Todas</option><option value="some" ${sel?'selected':''}>Selección…</option></select>
+  <div id="e_navpickwrap" style="margin-top:6px;${sel?'':'display:none'}"><div class="optbox">${(DASH.pages||[]).map(p=>`<label class="fxrow2"><input type="checkbox" class="e_navpick" value="${p.id}" ${(sel&&v.pages.includes(p.id))?'checked':''}> ${esc(p.name)}</label>`).join("")}</div></div>
+  <div class="row" style="margin-top:6px"><div><label>Orientación</label><select id="e_navorient"><option value="row" ${v.orient!=='col'?'selected':''}>Horizontal</option><option value="col" ${v.orient==='col'?'selected':''}>Vertical</option></select></div><div><label>Separación</label><input id="e_navgap" type="number" value="${v.gap!=null?v.gap:6}"></div></div>
+  <div class="sech" style="margin-top:10px">Estilo de los botones</div>
+  <div class="row"><div><label>Fondo</label>${colorField('e_navbg',v.bg||'#eef2f8')}</div><div><label>Texto</label>${colorField('e_navfg',v.fg||'#33465C')}</div></div>
+  <div class="row" style="margin-top:6px"><div><label>Fondo activo</label>${colorField('e_navselbg',v.selBg||'#3D65A8')}</div><div><label>Texto activo</label>${colorField('e_navself',v.selFg||'#ffffff')}</div></div>
+  <div class="row" style="margin-top:6px"><div><label>Color borde</label>${colorField('e_navbdc',v.bdc||'#3D65A8')}</div><div><label>Grosor</label><input id="e_navbdw" type="number" value="${v.bdw!=null?v.bdw:0}"></div></div>
+  <div class="row" style="margin-top:6px"><div><label>Radio</label><input id="e_navradius" type="number" value="${v.radius!=null?v.radius:8}"></div><div><label>Tamaño texto</label><input id="e_navfsize" type="number" value="${v.fsize||14}"></div><div><label>Negrita</label><select id="e_navbold"><option value="1" ${v.bold!==false?'selected':''}>Sí</option><option value="0" ${v.bold===false?'selected':''}>No</option></select></div></div>`; }
+window.navPagesUI=()=>{ const s=$("e_navpages")&&$("e_navpages").value==='some'; const w=$("e_navpickwrap"); if(w)w.style.display=s?'':'none'; };
+function readPageNav(v){ const mode=$("e_navpages")&&$("e_navpages").value;
+  if(mode==='some'){ const ids=[...document.querySelectorAll('.e_navpick')].filter(b=>b.checked).map(b=>b.value); v.pages=ids.length?ids:"all"; } else v.pages="all";
+  if($("e_navorient"))v.orient=$("e_navorient").value; if($("e_navgap"))v.gap=+$("e_navgap").value||0;
+  if($("e_navbg"))v.bg=$("e_navbg").value; if($("e_navfg"))v.fg=$("e_navfg").value;
+  if($("e_navselbg"))v.selBg=$("e_navselbg").value; if($("e_navself"))v.selFg=$("e_navself").value;
+  if($("e_navbdc"))v.bdc=$("e_navbdc").value; if($("e_navbdw"))v.bdw=+$("e_navbdw").value||0;
+  if($("e_navradius"))v.radius=+$("e_navradius").value; if($("e_navfsize"))v.fsize=+$("e_navfsize").value||14;
+  if($("e_navbold"))v.bold=$("e_navbold").value==='1'; }
 function editorFormHTML(v,id){ const def=VIS[v.type]||{};
   const dims=`<div class="row"><div><label>Ancho</label><input id="e_w" type="text" value="${v.w}"></div><div><label>Alto</label><input id="e_h" type="text" value="${v.h}"></div><div><label>X</label><input id="e_x" type="text" value="${v.x}"></div><div><label>Y</label><input id="e_y" type="text" value="${v.y}"></div></div>`;
   const slMode=v.slMode||(v.slKind==="month"?"list":"list"); const slModeOpt=(val,lab)=>`<option value="${val}" ${slMode===val?"selected":""}>${lab}</option>`;
@@ -3681,7 +3713,7 @@ window.kpiReadCols=async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; if($
   attachFsEditor(v,v.id); fsPreview(); };
 async function fsPreview(){ const v=CP().visuals[_editIdx]; if(!v)return; if(v.type==="text")return; const def=VIS[v.type]||{}; const host=$("fs_preview");
   if(charts["__pv"]){try{charts["__pv"].dispose()}catch(e){} delete charts["__pv"];}
-  const bare=['kpi','html','slicer','text','metricgroup','resultfilter','button'].includes(v.type);
+  const bare=['kpi','html','slicer','text','metricgroup','resultfilter','button','pagenav'].includes(v.type);
   const fill=def.engine==="echarts"||v.type==="table"||v.type==="matrix";
   const pv=JSON.parse(JSON.stringify(v)); pv.id="__pv";
   if(v.type==="slicer")SLOPTS["__pv"]=SLOPTS[v.id];
