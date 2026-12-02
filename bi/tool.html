@@ -86,6 +86,8 @@
   body[data-tabspos="left"] #pagetabs .ptab,body[data-tabspos="right"] #pagetabs .ptab{white-space:normal}
   body[data-tabspos="left"] #pagetabs .ptab{border-radius:9px 0 0 9px}
   body[data-tabspos="right"] #pagetabs .ptab{border-radius:0 9px 9px 0}
+  #pagetabs[data-shape="pill"] .ptab{border-radius:999px!important}
+  #pagetabs[data-shape="square"] .ptab{border-radius:0!important}
   #canvaswrap{overflow:auto;padding:16px;flex:1 1 auto;min-height:0}
   #zoomwrap{position:fixed;right:14px;bottom:14px;z-index:500;font-size:12px;color:var(--teal-d)}
   #zoomwrap .zb-handle{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px 11px;box-shadow:0 2px 10px rgba(0,0,0,.14);cursor:pointer;font-weight:700;user-select:none;transition:box-shadow .12s}
@@ -1460,17 +1462,46 @@ window.moveSlicer=(id,dock)=>{ const v=CP().visuals.find(x=>x.id===id); v.dock=d
 /* ═ Pestañas de página ═ */
 function renderTabs(){ const el=$("pagetabs"); if(!el)return;
   document.body.dataset.tabspos=(typeof DASH!=="undefined"&&DASH&&DASH.tabsPos)||"left";   // posición de pestañas (default izquierda)
+  const ts=(DASH&&DASH.tabStyle)||{}; el.dataset.shape=ts.shape||"tab";
   el.style.display=(MODE==='view'&&DASH.pages.length<=1)?"none":"";   // visor con 1 sola página: sin barra de pestañas
-  el.innerHTML=DASH.pages.map((p,i)=>`<span class="ptab ${i===DASH.active?'on':''}" onclick="switchPage(${i})" ondblclick="renamePage(${i})" title="doble-clic para renombrar">${esc(p.name)}${DASH.pages.length>1?` <span class="px" title="eliminar página" onclick="event.stopPropagation();delPage(${i})">✕</span>`:""}</span>`).join("")
+  el.innerHTML=DASH.pages.map((p,i)=>{ const on=i===DASH.active;
+      return `<span class="ptab ${on?'on':''}" style="${tabInline(p,on,ts)}" onclick="switchPage(${i})" ondblclick="renamePage(${i})" title="doble-clic para renombrar">${p.icon?esc(p.icon)+' ':''}${esc(p.name)}${DASH.pages.length>1?` <span class="px" title="eliminar página" onclick="event.stopPropagation();delPage(${i})">✕</span>`:""}</span>`; }).join("")
     +`<span class="ptab add" onclick="addPage()" title="nueva página">＋</span>`
     +`<span class="ptab tabcfg" onclick="tabsMenu()" title="Posición y estilo de las pestañas">⚙</span>`; }
+function tabInline(p,active,ts){ ts=ts||(DASH&&DASH.tabStyle)||{};
+  const bg=active?(ts.selBg||"var(--bg)"):(p.tabColor||ts.bg||"");
+  const ink=active?(ts.selInk||"var(--teal-d)"):(ts.ink||"");
+  let s=""; if(bg)s+="background:"+bg+";"; if(ink)s+="color:"+ink+";";
+  if(ts.size)s+="font-size:"+ts.size+"px;"; if(ts.bold!=null)s+="font-weight:"+(ts.bold?700:500)+";"; if(ts.font)s+="font-family:"+ts.font+";";
+  return s; }
 window.setTabsPos=(p)=>{ if(MODE!=='edit')return; if(!["top","bottom","left","right"].includes(p))return; DASH.tabsPos=p; saveDash(); renderPage(); tabsMenu(); };
-window.tabsMenu=()=>{ if(MODE!=='edit')return; const cur=(typeof DASH!=="undefined"&&DASH&&DASH.tabsPos)||"left";
-  const btn=(p,lbl)=>`<button class="${cur===p?'primary':''}" style="flex:1 1 46%" onclick="setTabsPos('${p}')">${lbl}</button>`;
-  openDrawer("Pestañas",`<div class="sec"><div class="sech">Posición (este report)</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">${btn('top','↑ Arriba')}${btn('bottom','↓ Abajo')}${btn('left','← Izquierda')}${btn('right','→ Derecha')}</div>
-    <div class="hint">Se guarda con el report. En izquierda/derecha las pestañas forman un rail lateral.</div></div>
-    <div class="hint">Estilo de pestaña (forma, colores, tipografía, color por pestaña) — próximo slice.</div>`); };
+window.setTabStyle=(k,v)=>{ if(MODE!=='edit'||typeof DASH==="undefined"||!DASH)return; DASH.tabStyle=DASH.tabStyle||{}; if(v===""||v==null)delete DASH.tabStyle[k]; else DASH.tabStyle[k]=v; saveDash(); renderTabs(); };
+window.setTabProp=(k,v)=>{ if(MODE!=='edit')return; const p=CP(); if(!p)return; if(v===""||v==null)delete p[k]; else p[k]=v; saveDash(); renderTabs(); };
+window.tabsMenu=()=>{ if(MODE!=='edit')return; const cur=(DASH&&DASH.tabsPos)||"left"; const ts=(DASH&&DASH.tabStyle)||{}; const p=CP()||{};
+  const pb=(pos,lbl)=>`<button class="${cur===pos?'primary':''}" style="flex:1 1 46%" onclick="setTabsPos('${pos}')">${lbl}</button>`;
+  const col=(lbl,k,def,fn)=>`<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;margin:3px 0">${lbl}<input type="color" value="${esc(toHex(def)||'#1E3A5F')}" oninput="${fn}('${k}',this.value)"></label>`;
+  openDrawer("Pestañas",`
+    <div class="sec"><div class="sech">Posición (este report)</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${pb('top','↑ Arriba')}${pb('bottom','↓ Abajo')}${pb('left','← Izquierda')}${pb('right','→ Derecha')}</div>
+      <div class="hint">En izquierda/derecha forman un rail lateral.</div></div>
+    <div class="sec"><div class="sech">Forma (este report)</div>
+      <select style="width:100%" onchange="setTabStyle('shape',this.value)">
+        <option value="tab" ${ts.shape!=='pill'&&ts.shape!=='square'?'selected':''}>Pestaña</option>
+        <option value="pill" ${ts.shape==='pill'?'selected':''}>Píldora</option>
+        <option value="square" ${ts.shape==='square'?'selected':''}>Cuadrada</option></select></div>
+    <div class="sec"><div class="sech">Colores (este report)</div>
+      ${col('Fondo inactivo','bg',ts.bg||'#2a4a6b',"setTabStyle")}
+      ${col('Texto inactivo','ink',ts.ink||'#dbeae7',"setTabStyle")}
+      ${col('Fondo activo','selBg',ts.selBg||'#ffffff',"setTabStyle")}
+      ${col('Texto activo','selInk',ts.selInk||'#1E3A5F',"setTabStyle")}
+      <div class="hint">Sin tocar = look del tema actual.</div></div>
+    <div class="sec"><div class="sech">Tipografía (este report)</div>
+      <div class="row"><div><label>Tamaño (px)</label><input type="number" value="${ts.size||''}" placeholder="12.5" oninput="setTabStyle('size',this.value)"></div>
+        <div><label>Negrita</label><select onchange="setTabStyle('bold', this.value===''?'':(this.value==='1'))"><option value="" ${ts.bold==null?'selected':''}>—</option><option value="1" ${ts.bold===true?'selected':''}>Sí</option><option value="0" ${ts.bold===false?'selected':''}>No</option></select></div></div></div>
+    <div class="sec"><div class="sech">Esta pestaña · ${esc(p.name||'')}</div>
+      ${col('Color propio','tabColor',p.tabColor||'#2a4a6b',"setTabProp")}
+      <label style="display:block;font-size:12.5px;margin-top:6px">Icono / emoji<input type="text" value="${escA(p.icon||'')}" placeholder="p.ej. 📊" oninput="setTabProp('icon',this.value)" style="width:100%;margin-top:3px"></label>
+      <div class="hint">El color propio tiñe esta pestaña cuando no está activa.</div></div>`); };
 function disposeCharts(){ Object.keys(charts).forEach(k=>{try{charts[k].dispose();}catch(e){} delete charts[k];}); }
 /* ═ Modo Editor / Visor (cliente) ═ Derivado del rol; seguridad real la da el RLS de bi_reports. */
 let MODE='view';   // fail-safe: sin rol resuelto, vista de cliente (read-only)
