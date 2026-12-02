@@ -2727,18 +2727,43 @@ window.openThemeMenu=()=>{ const reg=(window.BD_THEMES&&window.BD_THEMES.themes)
   openDrawer("Tema del report", `<div class="hint">Elige el tema de colores del report. Se aplica a todo lo que ya usa tokens (KPIs); los gráficos, tablas, slicers y la barra se irán cableando por olas. Se guarda con el report.</div>${cards}<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px"><button class="primary" style="width:100%" onclick="forceThemeAll()">Forzar este tema a TODO el report</button><div class="hint" style="margin-top:6px">Quita el tema/overrides propios de cada visual: todo vuelve a heredar el tema del report.</div></div>`); };
 window.setReportTheme=(id)=>{ if(typeof DASH==="undefined"||!DASH)return; DASH.theme=id; applyReportTheme(); try{saveDash();}catch(e){} openThemeMenu(); };
 window.forceThemeAll=()=>{ if(typeof DASH==="undefined"||!DASH)return; (DASH.pages||[]).forEach(p=>(p.visuals||[]).forEach(v=>{ delete v.theme; delete v.themeOv; })); try{saveDash();}catch(e){} renderPage(); closeDrawer(); };
-/* ── Tema POR VISUAL (F2c) · sección del editor: forzar tema propio + elegir tema ── */
+/* ── Tema POR VISUAL (F2c) · sección del editor: forzar tema propio + override de color por token ── */
 function _themeOptionsHTML(sel){ const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; return Object.keys(T).map(k=>`<option value="${k}"${k===sel?" selected":""}>${esc(T[k].name||k)}</option>`).join(""); }
+// Tokens que el usuario edita por visual (subset legible del diccionario --k-*)
+const K_EDIT_CHASIS=[["--k-bg","Fondo"],["--k-ink","Texto"],["--k-mut","Texto tenue"],["--k-border","Borde"],["--k-panel","Panel inferior"],["--k-rule","Línea separadora"],["--k-track","Track de barra"]];
+const K_EDIT_SEM=[["--k-accent","Acento / franja"],["--k-good","Positivo (verde)"],["--k-warn","Aviso (ámbar)"],["--k-bad","Negativo (rojo)"]];
+function _hex(c){ c=String(c||"").trim(); return /^#([0-9a-f]{6})$/i.test(c)?c:(/^#([0-9a-f]{3})$/i.test(c)?("#"+c.slice(1).split("").map(x=>x+x).join("")):"#000000"); }  // <input type=color> exige #rrggbb
+function _effToken(v,tok){ const ov=v&&v.themeOv&&v.themeOv[tok]; if(ov)return ov; const rep=(typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT; const src=(v&&v.theme)?themeTokens(v.theme):themeTokens(rep); return src[tok]||themeTokens(BD_THEME_DEFAULT)[tok]||"#000000"; }
+function _tokRow(v,tok,label,sql){ const id=v.id; const own=!!(v.themeOv&&v.themeOv[tok]); const eff=_effToken(v,tok);
+  return `<div style="display:flex;align-items:center;gap:8px;margin:5px 0">`+
+    `<input type="color" value="${_hex(eff)}" oninput="previewVisualToken('${id}','${tok}',this.value)" onchange="setVisualToken('${id}','${tok}',this.value)" style="width:34px;height:26px;padding:0;border:1px solid var(--border);border-radius:5px;cursor:pointer;flex:0 0 auto">`+
+    `<span style="flex:1;font-size:12.5px;color:var(--ink)">${esc(label)}${sql?` <span title="Este color lo define el SQL del visual. Si el SQL devuelve un valor, gana sobre el selector; aquí defines solo el fallback." style="font-size:9.5px;font-weight:700;color:#0d5a50;background:#e7f4f1;border:1px solid #bfe3dc;border-radius:7px;padding:0 6px;margin-left:4px;cursor:help">SQL manda</span>`:""}</span>`+
+    (own?`<span style="font-size:10px;color:#8a8f98">propio</span><span onclick="resetVisualToken('${id}','${tok}')" title="volver a heredar" style="cursor:pointer;color:#8a8f98;font-weight:700">↺</span>`:`<span style="font-size:10px;color:#b7bcc4">heredado</span>`)+
+  `</div>`; }
+function tokGridHTML(v){ const isKpi=v.type==="kpi"; const nOv=v.themeOv?Object.keys(v.themeOv).length:0;
+  return `<div style="font-size:11px;font-weight:700;color:#8a8f98;letter-spacing:.04em;margin-bottom:1px">CHASIS · lo controlas tú</div>`+
+    K_EDIT_CHASIS.map(([t,l])=>_tokRow(v,t,l,false)).join("")+
+    `<div style="font-size:11px;font-weight:700;color:#8a8f98;letter-spacing:.04em;margin:10px 0 1px">COLOR DE DATO</div>`+
+    (isKpi?`<div class="hint" style="margin:1px 0 4px">En un KPI estos colores los define el <b>SQL</b> del visual; si el SQL manda color, <b>gana</b>. El selector de aquí es el <b>fallback</b>.</div>`:"")+
+    K_EDIT_SEM.map(([t,l])=>_tokRow(v,t,l,isKpi)).join("")+
+    (nOv?`<div style="margin-top:10px"><button class="sm" onclick="clearVisualOverrides('${v.id}')">↺ Quitar overrides de color (${nOv})</button></div>`:""); }
 function themeSecHTML(v){ const forced=!!v.theme; const rep=(typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT; const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; const repName=(T[rep]||{}).name||rep; const id=v.id;
   return `<div class="sec collapsed"><div class="sech">Tema / colores</div>`+
-    `<div class="hint">Por defecto este visual <b>hereda el tema del report</b> (${esc(repName)}). Puedes forzar otro tema solo para él.</div>`+
+    `<div class="hint">Por defecto este visual <b>hereda el tema del report</b> (${esc(repName)}). Puedes forzar otro tema solo para él, o pisar colores sueltos.</div>`+
     `<label style="display:flex;align-items:center;gap:8px;margin-top:9px;cursor:pointer;font-size:13px"><input type="checkbox" id="e_vtheme_on"${forced?" checked":""} onchange="toggleVisualTheme('${id}')"> Forzar tema propio en este visual</label>`+
     `<div id="e_vtheme_wrap" style="margin-top:8px${forced?"":";display:none"}"><label>Tema del visual</label><select id="e_vtheme" onchange="setVisualTheme('${id}')">${_themeOptionsHTML(v.theme||rep)}</select></div>`+
-    `<div class="hint" style="margin-top:7px">Mueve el “chasis” (fondos, textos, bordes, barras) y los KPIs/tablas que leen tokens. Los colores que vienen del SQL y los gráficos echarts se cablean en las siguientes olas.</div>`+
+    `<div id="e_tokgrid" style="margin-top:11px;border-top:1px dashed var(--border);padding-top:10px">${tokGridHTML(v)}</div>`+
+    `<div class="hint" style="margin-top:9px">Mueve el “chasis” (fondos, textos, bordes, barras) y lo que lee tokens. Los gráficos echarts se cablean en las siguientes olas.</div>`+
     `</div>`; }
+function _refreshTokGrid(v){ const g=$("e_tokgrid"); if(g)g.innerHTML=tokGridHTML(v); }
 window.toggleVisualTheme=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; const on=!!($("e_vtheme_on")&&$("e_vtheme_on").checked); const rep=(typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT;
-  if(on){ v.theme=($("e_vtheme")&&$("e_vtheme").value)||rep; } else { delete v.theme; } const w=$("e_vtheme_wrap"); if(w)w.style.display=on?"":"none"; _applyVisualThemeLive(v); try{saveDash();}catch(e){} };
-window.setVisualTheme=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; if($("e_vtheme"))v.theme=$("e_vtheme").value; _applyVisualThemeLive(v); try{saveDash();}catch(e){} };
+  if(on){ v.theme=($("e_vtheme")&&$("e_vtheme").value)||rep; } else { delete v.theme; } const w=$("e_vtheme_wrap"); if(w)w.style.display=on?"":"none"; _applyVisualThemeLive(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
+window.setVisualTheme=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; if($("e_vtheme"))v.theme=$("e_vtheme").value; _applyVisualThemeLive(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
+// Override de color POR TOKEN (v.themeOv): preview en vivo (oninput) + commit (onchange)
+window.previewVisualToken=(id,tok,val)=>{ const c=_visualCard(id); if(c)c.style.setProperty(tok,val); const pv=$("body___pv"); if(pv){ const h=pv.closest(".gcard"); if(h)h.style.setProperty(tok,val); } };
+window.setVisualToken=(id,tok,val)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; (v.themeOv=v.themeOv||{})[tok]=val; _applyVisualThemeLive(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
+window.resetVisualToken=(id,tok)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; if(v.themeOv){ delete v.themeOv[tok]; if(!Object.keys(v.themeOv).length)delete v.themeOv; } _applyVisualThemeLive(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
+window.clearVisualOverrides=(id)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; delete v.themeOv; _applyVisualThemeLive(v); _refreshTokGrid(v); try{saveDash();}catch(e){} };
 window.closeDrawer=()=>$("drawer").classList.remove("open");
 const MENU_LABELS={bar:"Barras",line:"Líneas",area:"Área",combo:"Combo (barras + línea)",donut:"Donut",pie:"Tarta",map:"Mapa de países",sankey:"Sankey (flujos)",waterfall:"Waterfall (cascada)",treemap:"Treemap (jerarquía)",gauge:"Gauge (indicador)",funnel:"Funnel (embudo)",pareto:"Pareto",radar:"Radar",scatter:"Dispersión / burbujas",calheat:"Calendario (heatmap)",table:"Tabla",matrix:"Matriz",kpi:"KPI (clásico)",html:"HTML (plantilla + SQL)",metricgroup:"Grupo de métrica · chips (SQL por gráfico)",resultfilter:"Filtro de resultado · recorta filas (WHERE IN)"};
 const MENU_GROUPS=[["Gráficos",["bar","line","area","combo","donut","pie","map"]],["Flujo y jerarquía",["sankey","waterfall","treemap"]],["KPI y distribución",["gauge","funnel","pareto","radar"]],["Relación y calendario",["scatter","calheat"]],["Tabla y matriz",["table","matrix"]],["Tarjetas / HTML",["kpi","html","text"]],["Métrica y resultado",["metricgroup","resultfilter"]]];
