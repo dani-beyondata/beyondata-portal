@@ -33,7 +33,8 @@
                  borders:{ h:true, v:false, outer:false, color:EC_GRID, width:"thin", style:"solid" },
                  fx:{ tHead:{ on:true, json:'{"head": {"bg": "#FFFFFF", "color": "#6B717C", "line": 1}}' }, tPad:{ on:true, json:'{"padY":5,"padX":8}' } } };
   const EC_AXES={ axisColor:EC_MUT, axisFontSize:11, legendPos:"top", gridStyle:"solid", gridColor:EC_GRID };
-  const EC_PIE={ palette:"multi", colors:["#1E3A5F","#3D65A8","#7A9CD0","#B7CBEA","#8A8F98","#C5CAD1","#4F6B8E","#DDE3EA"],
+  const TOK_SERIES=["--k-series-1","--k-series-2","--k-series-3","--k-series-4","--k-series-5","--k-series-6","--k-series-7","--k-series-8"];   // colours by theme token
+  const EC_PIE={ palette:"multi", colors:TOK_SERIES,
                  sliceGap:2, sliceRound:0, pieSort:"desc", pieOuter:"72%", pieLabel:"pct", pieLabelPos:"outside",
                  pieLabelSize:11, pieLabelColor:EC_MUT, legendPos:"right", sliceLabels:true };
   const ECONOMIST_VISUAL={
@@ -54,6 +55,51 @@
     pie:          EC_PIE, donut:Object.assign({}, EC_PIE, { pieInner:"58%" }),
     map:          { colorScale:"#3D65A8", vmType:"continuous", echartsOption:{ visualMap:{ text:["High","Low"] } } }
   };
+
+
+  // ── BeyonData · Warm and New Yorker · Editorial: same recipe shape, different skin ──
+  function recipe(o){   // o = per-theme choices; returns visual defaults per type
+    const tbl={ zebra:false, sticky:true, totalsFreeze:true, fontFamily:o.font,
+      borders:{ h:true, v:false, outer:false, color:o.grid, width:"thin", style:"solid" },
+      fx:{ tHead:{ on:true, json:JSON.stringify({ head:o.head }) }, tPad:{ on:true, json:'{"padY":5,"padX":8}' } } };
+    const axes={ axisColor:o.mut, axisFontSize:11, legendPos:"top", gridStyle:"solid", gridColor:o.grid };
+    const pie={ palette:"multi", colors:TOK_SERIES, sliceGap:o.sliceGap, sliceRound:0, pieSort:"desc", pieOuter:"72%", pieLabel:"pct",
+      pieLabelPos:"outside", pieLabelSize:11, pieLabelColor:o.mut, legendPos:"right", sliceLabels:true };
+    const chips={ box:EC_NOBOX, chipFmt:o.chip, themeOv:{ "--surface":"transparent", "--border":"transparent", "--muted":o.mut } };
+    return {
+      "*": { box:o.card, titleColor:o.title, titleSize:o.titleSize, titleAlign:"left" },
+      text:{ box:EC_NOBOX }, html:{ box:EC_NOBOX }, button:{ box:null }, pagenav:{ box:null },
+      kpi: Object.assign({ box:o.kpiBox, themeOv:{ "--k-bg":"transparent", "--k-border":"transparent" } }, o.kpiFlat?{ slotMap:{ r2bg:"r1bg", r3bg:"r1bg", r2bar:"r1bar", r3bar:"r1bar" } }:{}),
+      slicer: Object.assign({}, chips, { slTitleFmt:o.slTitle }),
+      resultfilter: Object.assign({}, chips, { chipFmt:Object.assign({}, o.chip, { fsize:o.chip.fsize-0.5, padX:Math.max(6,o.chip.padX-2) }) }),
+      metricgroup:  Object.assign({}, chips, { chipFmt:Object.assign({}, o.chip, { fsize:o.chip.fsize-0.5, padX:Math.max(6,o.chip.padX-2) }) }),
+      matrix: Object.assign({}, tbl, { typo:{ head:{ size:11 }, value:{ size:12 }, total:{ size:12 } } }),
+      table:  Object.assign({}, tbl, { typo:{ head:{ size:11 }, value:{ size:12.5 }, total:{ size:12.5 } }, totStyle:{ total:o.total } }),
+      bar: Object.assign({}, axes, { barCategoryGap:o.barGapCat, echartsOption:{ series:[{ barGap:"6%" }], legend:{ icon:o.legendIcon, itemWidth:10, itemHeight:10 } } }),
+      line:axes, area:axes, combo:axes, pie:pie, donut:Object.assign({}, pie, { pieInner:"58%" }),
+      map: { colorScale:o.mapColor, vmType:"continuous", echartsOption:{ visualMap:{ text:["High","Low"] } } }
+    };
+  }
+  const BD_FONT="'Segoe UI Variable','Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif";
+  const BD_SHADOW="0 1px 2px rgba(30,58,95,.05), 0 6px 20px rgba(30,58,95,.07)";
+  const BEYONDATA_VISUAL=recipe({ font:BD_FONT, grid:"#EFEAE2", mut:"#7A8494", title:"#1E3A5F", titleSize:14, sliceGap:2,
+    card:{ bg:"#FFFFFF", border:0, radius:14, shadow:BD_SHADOW, opacity:1 },
+    kpiBox:{ bg:"#FFFFFF", border:0, radius:14, shadow:BD_SHADOW, opacity:1 },
+    head:{ bg:"transparent", color:"#7A8494", line:1 },
+    total:{ bg:"#FBF3E4", fg:"#1B2A3D", bold:true, border:{ width:"thin", style:"solid", color:"#E7DCC8" } },
+    chip:{ shape:"pill", radius:20, bg:"#F1EDE7", fg:"#33404F", border:0, borderC:"transparent", shadow:false, selBg:"#3D65A8", selFg:"#FFFFFF",
+           selBorderC:"#3D65A8", fsize:12, weight:500, padX:9, padY:4, gap:4, layout:"line", align:"flex-start", hideTitle:true },
+    slTitle:{ pos:"hidden" }, barGapCat:"32%", legendIcon:"roundRect", mapColor:"#3D65A8" });
+  const NY_SERIF="'Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,serif";
+  const NY_SANS="'Helvetica Neue',Helvetica,Arial,sans-serif";
+  const NEWYORKER_VISUAL=recipe({ font:NY_SANS, grid:"#E6E1D8", mut:"#6F6A62", title:"#121212", titleSize:15, sliceGap:1,
+    card:EC_NOBOX,
+    kpiBox:{ bg:"transparent", border:1, borderColor:"#D8D2C7", radius:0, shadow:"none", opacity:1 },
+    head:{ bg:"transparent", color:"#121212", line:1 },
+    total:{ bg:"transparent", fg:"#121212", bold:true, border:{ width:"thin", style:"solid", color:"#121212" } },
+    chip:{ shape:"square", bg:"transparent", fg:"#3A3631", border:1, borderC:"#CFC8BC", shadow:false, selBg:"#121212", selFg:"#FCFBF8",
+           selBorderC:"#121212", fsize:12, weight:400, padX:9, padY:3, gap:4, layout:"line", align:"flex-start", hideTitle:false },
+    slTitle:{ pos:"left", size:11, weight:400, color:"#6F6A62" }, kpiFlat:true, barGapCat:"42%", legendIcon:"rect", mapColor:"#2E4A7D" });
 
   const THEMES = {
     // ── DEFAULT · Azul BeyonData (valores actuales → cero cambio visual) ──
@@ -166,7 +212,7 @@
       // charts — one-hue blue ramp, greys last
       "--k-series-1":"#1E3A5F","--k-series-2":"#3D65A8","--k-series-3":"#7A9CD0","--k-series-4":"#B7CBEA",
       "--k-series-5":"#8A8F98","--k-series-6":"#C5CAD1","--k-series-7":"#4F6B8E","--k-series-8":"#DDE3EA",
-      "--k-heat-from":"#FFFFFF","--k-heat-to":"#D3DFF2","--k-heat-mid":"#7A9CD0",
+      "--k-heat-from":"#DCE3EF","--k-heat-to":"#3D65A8","--k-heat-mid":"#7A9CD0","--k-cmp":"#AEB6C2",
       "--k-pos":"#2F7A34","--k-neg":"#B4322A",
       "--k-axis-line":"#C9CDD3","--k-axis-grid":"#EDEFF2","--k-axis-label":"#6B717C",
       // tables — white head with grey ink, hairline grid, tinted total
@@ -183,6 +229,59 @@
     visual: ECONOMIST_VISUAL,
     chrome: { tabsPos:"top", tabStyle:{ shape:"square", bg:"transparent", ink:"#B9C7DC", selBg:"#FFFFFF", selInk:"#1E3A5F", size:13, bold:true, font:"'Helvetica Neue',Helvetica,Arial,sans-serif" } },
     page:   { canvas:{ bg:{ type:"color", color:"#FFFFFF", opacity:1 }, grid:{ show:false, size:20, color:"rgba(0,0,0,.04)" } } }
+    }
+  ,
+    // ── BeyonData · Warm — brand blue + warm sand/amber, soft cards, borderless pill chips without titles ──
+    "beyondata": { name:"BeyonData · Warm", dark:false, tokens:{
+      "--k-bg":"#FFFFFF","--k-ink":"#1B2A3D","--k-mut":"#7A8494","--k-border":"#E7E2DA","--k-panel":"#FFFFFF","--k-rule":"#E7E2DA",
+      "--k-track":"#EFEAE2","--k-radius":"14px","--k-font":BD_FONT,
+      "--k-good":"#3E9A5A","--k-good-soft":"#E6F4EA","--k-warn":"#E3A33B","--k-warn-soft":"#FCF1DC",
+      "--k-bad":"#C7553F","--k-bad-soft":"#F9E6E1","--k-accent":"#3D65A8","--k-accent-soft":"#EAF0FA",
+      "--k-brand":"#3D65A8","--k-brand-dark":"#1E3A5F",
+      "--k-series-1":"#3D65A8","--k-series-2":"#E39B3B","--k-series-3":"#1E3A5F","--k-series-4":"#F2C46D",
+      "--k-series-5":"#7FA3D6","--k-series-6":"#C8684A","--k-series-7":"#9CB59A","--k-series-8":"#B9B0A5",
+      "--k-heat-from":"#EEF3FA","--k-heat-to":"#3D65A8","--k-heat-mid":"#E39B3B","--k-cmp":"#E6CFA6",
+      "--k-pos":"#3E9A5A","--k-neg":"#C7553F",
+      "--k-axis-line":"#D9D3CA","--k-axis-grid":"#EFEAE2","--k-axis-label":"#7A8494",
+      "--k-grid":"#EFEAE2","--k-zebra":"#FBF9F6","--k-head-bg":"#FFFFFF","--k-head-ink":"#7A8494",
+      "--k-total-bg":"#FBF3E4","--k-total-ink":"#1B2A3D",
+      "--k-chip-bg":"#F1EDE7","--k-chip-ink":"#33404F","--k-chip-border":"transparent","--k-chip-sel-bg":"#3D65A8","--k-chip-sel-ink":"#FFFFFF",
+      "--k-topbar-bg":"#1E3A5F","--k-topbar-ink":"#FFFFFF","--k-canvas-bg":"#F6F3EE","--k-editor-bg":"#FFFFFF","--k-teal":"#3D65A8",
+      // headings (masthead + section kickers read these; fallbacks = Economist)
+      "--k-mast-weight":"700","--k-mast-sub-weight":"400","--k-mast-track":"-.01em","--k-mast-rule":"none",
+      "--k-kick-size":"16px","--k-kick-weight":"700","--k-kick-case":"none","--k-kick-track":"0","--k-kick-color":"#1E3A5F",
+      "--k-kick-bar":"#E39B3B","--k-kick-bar-w":"6px","--k-kick-bar-h":"18px","--k-kick-bar-r":"3px","--k-kick-rule":"none",
+      "--k-title-weight":"600"
+    },
+    visual: BEYONDATA_VISUAL,
+    chrome: { tabsPos:"top", tabStyle:{ shape:"pill", bg:"transparent", ink:"#C9D5E8", selBg:"#FFFFFF", selInk:"#1E3A5F", size:13, bold:true, font:BD_FONT } },
+    page:   { canvas:{ bg:{ type:"color", color:"#F6F3EE", opacity:1 }, grid:{ show:false, size:20, color:"rgba(0,0,0,.04)" } } }
+    },
+    // ── New Yorker · Editorial (Mode B · CEO reading) — paper, serif display, black rules, one deep-blue accent ──
+    "newyorker": { name:"New Yorker · Editorial", dark:false, tokens:{
+      "--k-bg":"#FCFBF8","--k-ink":"#121212","--k-mut":"#6F6A62","--k-border":"#DAD5CC","--k-panel":"transparent","--k-rule":"#121212",
+      "--k-track":"#ECE8E1","--k-radius":"0px","--k-font":NY_SANS,
+      "--k-good":"#3F7A4A","--k-good-soft":"#E8EFE6","--k-warn":"#B8862B","--k-warn-soft":"#F5EDDC",
+      "--k-bad":"#A8432F","--k-bad-soft":"#F4E4DF","--k-accent":"#2E4A7D","--k-accent-soft":"#EDF0F5",
+      "--k-brand":"#2E4A7D","--k-brand-dark":"#121212",
+      "--k-series-1":"#2E4A7D","--k-series-2":"#A8432F","--k-series-3":"#8C9BAE","--k-series-4":"#C9B99A",
+      "--k-series-5":"#121212","--k-series-6":"#5E7A66","--k-series-7":"#D9D2C5","--k-series-8":"#9A8F7E",
+      "--k-heat-from":"#F2EEE6","--k-heat-to":"#2E4A7D","--k-heat-mid":"#C9B99A","--k-cmp":"#CFC6B6",
+      "--k-pos":"#3F7A4A","--k-neg":"#A8432F",
+      "--k-axis-line":"#BDB6AA","--k-axis-grid":"#ECE8E1","--k-axis-label":"#6F6A62",
+      "--k-grid":"#E6E1D8","--k-zebra":"#F7F5F0","--k-head-bg":"transparent","--k-head-ink":"#121212",
+      "--k-total-bg":"#F3EFE7","--k-total-ink":"#121212",
+      "--k-chip-bg":"transparent","--k-chip-ink":"#3A3631","--k-chip-border":"#CFC8BC","--k-chip-sel-bg":"#121212","--k-chip-sel-ink":"#FCFBF8",
+      "--k-topbar-bg":"#121212","--k-topbar-ink":"#FCFBF8","--k-canvas-bg":"#FCFBF8","--k-editor-bg":"#FFFFFF","--k-teal":"#2E4A7D",
+      "--k-display-font":NY_SERIF,"--k-mast-size":"34px","--k-mast-weight":"400","--k-mast-sub-weight":"400","--k-mast-sub-style":"italic",
+      "--k-mast-track":"0","--k-mast-rule":"3px double #121212",
+      "--k-kick-font":NY_SERIF,"--k-kick-size":"21px","--k-kick-weight":"400","--k-kick-case":"none","--k-kick-track":"0",
+      "--k-kick-color":"#121212","--k-kick-bar-display":"none","--k-kick-rule":"1px solid #121212",
+      "--k-title-font":NY_SERIF,"--k-title-weight":"600"
+    },
+    visual: NEWYORKER_VISUAL,
+    chrome: { tabsPos:"top", tabStyle:{ shape:"square", bg:"transparent", ink:"#A39C90", selBg:"#FCFBF8", selInk:"#121212", size:14, bold:false, font:NY_SERIF } },
+    page:   { canvas:{ bg:{ type:"color", color:"#FCFBF8", opacity:1 }, grid:{ show:false, size:20, color:"rgba(0,0,0,.04)" } } }
     }
   };
 
