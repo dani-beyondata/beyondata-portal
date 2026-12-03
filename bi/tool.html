@@ -1682,6 +1682,7 @@ window.editCanvas=()=>{ const p=CP(); const c=canvasModel(p)||canvasDefault(); c
     <button class="danger" onclick="clearCanvas()">Quitar (default)</button></div>`);
   const d=$("cv_type"); if(d){ d.value=b.type||"none"; } const dm=$("cv_mode"); if(dm){ dm.value=(p.canvasMode==="free")?"free":"page"; } cvTypeUI(); };
 function buildCardEl(v){
+  bindVisualDefaults(v);
   const card=document.createElement("div"); card.className="gcard "+(['kpi','html','text','slicer','metricgroup','resultfilter','button','pagenav'].includes(v.type)?v.type:""); card.dataset.id=v.id;
   card.style.cssText=`left:${v.x}px;top:${v.y}px;width:${v.w}px;height:${v.h}px`;
   applyVisualBox(card,v);
@@ -1756,7 +1757,7 @@ function vstateEmpty(){ return `<div class="vstate"><div class="vs-ic">∅</div>
 function setVisualError(v,e){ const el=$("body_"+v.id); if(!el)return; const msg=esc(String((e&&e.message)||e||"error"));
   el.innerHTML=`<div class="vstate err"><div class="vs-ic">⚠</div><div class="vs-txt">No se pudieron cargar los datos</div><div class="vs-detail">${msg}</div><button class="vs-retry" onclick="retryVisual('${v.id}')">↻ Reintentar</button></div>`; }
 window.retryVisual=id=>{ const v=CP().visuals.find(x=>x.id===id); if(v)renderVisual(v); };
-async function renderVisual(v){ const def=VIS[v.type]; if(!def)return; const el=$("body_"+v.id);
+async function renderVisual(v){ bindVisualDefaults(v); const def=VIS[v.type]; if(!def)return; const el=$("body_"+v.id);
   let loadT=0;
   if(el && def.needsRows){ loadT=setTimeout(()=>{ el.innerHTML=vstateLoading(); },120); }   // diferido 120ms: un cache hit no enseña spinner
   const clearState=()=>{ if(el){ const c=el.firstElementChild; if(c&&c.classList&&c.classList.contains("vstate")) el.innerHTML=""; } };  // quita placeholder (carga/error/vacío) antes de pintar; no toca un visual real (reuso en recargas)
@@ -1822,7 +1823,34 @@ let BD_ACTIVE_THEME=BD_THEME_DEFAULT;
 function themeTokens(id){ const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; return ((T[id]||T[BD_THEME_DEFAULT]||{}).tokens)||{}; }
 function applyTheme(id,overrides){ BD_ACTIVE_THEME=id||BD_THEME_DEFAULT; const toks=Object.assign({},themeTokens(BD_ACTIVE_THEME),overrides||{}); const r=document.documentElement; for(const k in toks) r.style.setProperty(k,toks[k]); return BD_ACTIVE_THEME; }
 try{ applyTheme(BD_THEME_DEFAULT); }catch(e){}   // aplica el tema por defecto ya (mismos valores → cero cambio visual)
-function applyReportTheme(){ try{ applyTheme((typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT); }catch(e){} }
+function applyReportTheme(){ try{ applyTheme((typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT); }catch(e){} try{ bindThemeDefaults(); }catch(e){} }
+/* ── #128 · Defaults de VISUAL y de CHROME por tema ──────────────────────────────
+   Un tema (themes.js) puede traer, además de tokens:
+     visual: { "*":{…}, kpi:{…}, matrix:{…}, bar:{…}, … }   → defaults por tipo de visual
+     chrome: { tabStyle:{…}, tabsPos:"top" }                 → defaults del report
+     page:   { canvas:{…} }                                  → defaults de cada página
+   Se aplican EN RUNTIME como prototipo del objeto: si el visual/página/report no tiene
+   la clave propia, lee la del tema; si la tiene, gana la suya. Nada se escribe en el JSON
+   (JSON.stringify solo serializa claves propias) → cambiar de tema re-viste el report.
+   Cada lectura devuelve una COPIA (no se puede mutar el default compartido); asignar
+   (v.box = …) crea la clave propia en ese visual. delete v.box → vuelve al default del tema. */
+const _TVD={};
+function _tvdClone(x){ return (x==null||typeof x!=="object")?x:JSON.parse(JSON.stringify(x)); }
+function themeDef(id){ const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; return T[id]||T[BD_THEME_DEFAULT]||{}; }
+function _tvdProto(key,defs){ if(_TVD[key])return _TVD[key]; const p={};
+  for(const k in defs){ Object.defineProperty(p,k,{configurable:true,enumerable:false,
+    get(){ return _tvdClone(defs[k]); },
+    set(val){ Object.defineProperty(this,k,{value:val,writable:true,enumerable:true,configurable:true}); } }); }
+  return (_TVD[key]=p); }
+function _tvdBind(o,p){ if(o&&typeof o==="object"&&Object.getPrototypeOf(o)!==p)Object.setPrototypeOf(o,p); return o; }
+function themeVisualDefaults(tid,type){ const vd=themeDef(tid).visual||{}; return Object.assign({},vd["*"]||{},vd[type]||{}); }
+function bindVisualDefaults(v){ if(!v||typeof v!=="object")return v;
+  const tid=v.theme||((typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT);
+  return _tvdBind(v,_tvdProto("v|"+tid+"|"+v.type,themeVisualDefaults(tid,v.type))); }
+function themeHasDefaults(tid){ const t=themeDef(tid); return !!(t.visual||t.chrome||t.page); }
+function bindThemeDefaults(){ if(typeof DASH==="undefined"||!DASH)return; const tid=DASH.theme||BD_THEME_DEFAULT, th=themeDef(tid);
+  _tvdBind(DASH,_tvdProto("r|"+tid,th.chrome||{}));
+  (DASH.pages||[]).forEach(pg=>{ _tvdBind(pg,_tvdProto("p|"+tid,th.page||{})); (pg.visuals||[]).forEach(bindVisualDefaults); }); }
 // seam por-visual (tk de los presets): los presets pintan con var(--k-*), no con tk → tk queda {}.
 const KPI_THEMES={ default:{} };
 function kpiTokens(v){ return KPI_THEMES[(v&&v.theme)||"default"]||KPI_THEMES.default; }
@@ -2819,13 +2847,21 @@ window.openThemeMenu=()=>{ const reg=(window.BD_THEMES&&window.BD_THEMES.themes)
   const card=(id,th)=>{ const t=th.tokens||{}; const sw=["--k-accent","--k-good","--k-warn","--k-bad","--k-ink","--k-bg","--k-panel"].map(k=>`<span style="width:17px;height:17px;border-radius:4px;border:1px solid rgba(0,0,0,.12);background:${t[k]||'#ccc'}"></span>`).join("");
     return `<div onclick="setReportTheme('${id}')" style="cursor:pointer;border:2px solid ${id===active?'#12776b':'var(--border)'};background:${id===active?'#e7f4f1':'#fff'};border-radius:10px;padding:10px 12px;margin-bottom:8px;transition:border-color .12s"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px;color:var(--ink)">${esc(th.name||id)}</b>${id===active?'<span style="font-size:11px;color:#0d5a50;font-weight:700">● activo</span>':''}</div><div style="display:flex;gap:3px;margin-top:7px">${sw}</div></div>`; };
   const cards=Object.entries(reg).map(([id,th])=>card(id,th)).join("")||'<div class="hint">No hay temas cargados (themes.js).</div>';
-  openDrawer("Tema del report", `<div class="hint">Elige el tema de colores del report. Se aplica a todo lo que ya usa tokens (KPIs); los gráficos, tablas, slicers y la barra se irán cableando por olas. Se guarda con el report.</div>${cards}<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px"><button class="primary" style="width:100%" onclick="forceThemeAll()">Forzar este tema a TODO el report</button><div class="hint" style="margin-top:6px">Quita el tema/overrides propios de cada visual: todo vuelve a heredar el tema del report.</div></div>`); };
-window.setReportTheme=(id)=>{ if(typeof DASH==="undefined"||!DASH)return; DASH.theme=id; applyReportTheme();
+  openDrawer("Tema del report", `<div class="hint">Elige el tema de colores del report. Se aplica a todo lo que ya usa tokens (KPIs); los gráficos, tablas, slicers y la barra se irán cableando por olas. Se guarda con el report.</div>${cards}<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px"><button class="primary" style="width:100%" onclick="forceThemeAll()">Forzar este tema a TODO el report</button><div class="hint" style="margin-top:6px">Quita el tema/overrides propios de cada visual: todo vuelve a heredar el tema del report. Si el tema trae su propio estilo (p.ej. Economist), también quita cajas, chips, bordes, títulos, pestañas y lienzo propios para que mande el tema. No toca SQL, posiciones ni textos.</div></div>`); };
+window.setReportTheme=(id)=>{ if(typeof DASH==="undefined"||!DASH)return; const _prevT=DASH.theme||BD_THEME_DEFAULT; DASH.theme=id; applyReportTheme();
+  if(themeHasDefaults(_prevT)||themeHasDefaults(id)){ try{ renderPage(); }catch(e){} try{saveDash();}catch(e){} openThemeMenu(); return; }   // #128: el tema trae defaults de visual/chrome → re-montar la página
   try{ (CP().visuals||[]).forEach(x=>{ if(_isEch(x)) renderVisual(x); }); }catch(e){}   // B: los gráficos re-leen tokens (QCACHE → barato)
   try{saveDash();}catch(e){} openThemeMenu(); };
 window.forceThemeAll=()=>{ if(typeof DASH==="undefined"||!DASH)return;
   const COLORPROPS=["theme","themeOv","colors","color","posColor","negColor","totColor","targetColor","gridColor"];   // A: resetea tema/overrides + colores manuales de serie
   (DASH.pages||[]).forEach(p=>(p.visuals||[]).forEach(v=>{ COLORPROPS.forEach(k=>delete v[k]); }));
+  // #128: si el tema trae defaults de visual/chrome/página, "forzar" también quita del report, de cada página y de cada
+  // visual las claves que el tema define (caja, chips, títulos, bordes, tipografía, pestañas, lienzo…) → todo hereda el tema.
+  // No toca SQL, ids, posiciones ni contenido (html de textos, opciones, chips de métrica).
+  const _tid=DASH.theme||BD_THEME_DEFAULT, _th=themeDef(_tid);
+  if(_th.chrome) Object.keys(_th.chrome).forEach(k=>delete DASH[k]);
+  (DASH.pages||[]).forEach(p=>{ if(_th.page){ Object.keys(_th.page).forEach(k=>delete p[k]); delete p.bg; }
+    if(_th.visual)(p.visuals||[]).forEach(v=>{ if(v.theme)return; Object.keys(themeVisualDefaults(_tid,v.type)).forEach(k=>delete v[k]); }); });
   try{saveDash();}catch(e){} renderPage(); closeDrawer(); };
 /* ── Tema POR VISUAL (F2c) · sección del editor: forzar tema propio + override de color por token ── */
 function _themeOptionsHTML(sel){ const T=(window.BD_THEMES&&window.BD_THEMES.themes)||{}; return Object.keys(T).map(k=>`<option value="${k}"${k===sel?" selected":""}>${esc(T[k].name||k)}</option>`).join(""); }

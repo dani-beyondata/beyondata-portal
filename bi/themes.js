@@ -22,6 +22,39 @@
   const SERIES_AZUL = ["#3D65A8","#E0A800","#56B14E","#A0453D","#7B6FB0","#2BA8A0","#C77F3E","#8A8F98"];
   const SERIES_SOBRIA = ["#1E3A5F","#5B7BA5","#9BB0CC","#C2A33E","#6E8F6A","#A66A5E","#7E7596","#9AA0A8"];
 
+
+  // ── Mode A (Economist × BeyonData) · defaults per visual type (#128) ──
+  const EC_INK="#14171C", EC_MUT="#6B717C", EC_GRID="#EDEFF2", EC_FONT="'Helvetica Neue',Helvetica,Arial,sans-serif";
+  const EC_NOBOX={ bg:"transparent", border:0, radius:0, shadow:"none", opacity:1 };
+  const EC_CHIP={ shape:"square", bg:"#FFFFFF", fg:"#2B3038", border:1, borderC:"#D5D9E0", shadow:false, selBg:"#1E3A5F", selFg:"#FFFFFF",
+                  selBorderC:"#1E3A5F", fsize:12, weight:500, padX:8, padY:3, gap:3, layout:"line", align:"flex-start", hideTitle:false };
+  const EC_CHROME={ "--surface":"transparent", "--border":"transparent", "--muted":EC_MUT };   // slicer/chip cards: no card
+  const EC_TBL={ zebra:false, sticky:true, totalsFreeze:true, fontFamily:EC_FONT,
+                 borders:{ h:true, v:false, outer:false, color:EC_GRID, width:"thin", style:"solid" },
+                 fx:{ tHead:{ on:true, json:'{"head": {"bg": "#FFFFFF", "color": "#6B717C", "line": 1}}' }, tPad:{ on:true, json:'{"padY":5,"padX":8}' } } };
+  const EC_AXES={ axisColor:EC_MUT, axisFontSize:11, legendPos:"top", gridStyle:"solid", gridColor:EC_GRID };
+  const EC_PIE={ palette:"multi", colors:["#1E3A5F","#3D65A8","#7A9CD0","#B7CBEA","#8A8F98","#C5CAD1","#4F6B8E","#DDE3EA"],
+                 sliceGap:2, sliceRound:0, pieSort:"desc", pieOuter:"72%", pieLabel:"pct", pieLabelPos:"outside",
+                 pieLabelSize:11, pieLabelColor:EC_MUT, legendPos:"right", sliceLabels:true };
+  const ECONOMIST_VISUAL={
+    "*":          { box:EC_NOBOX, titleColor:EC_INK, titleSize:13, titleAlign:"left" },     // no cards, small left titles
+    button:       { box:null }, pagenav:{ box:null },
+    kpi:          { box:{ bg:"#FFFFFF", border:1, borderColor:"#E3E5E9", radius:0, shadow:"none", opacity:1 },
+                    slotMap:{ r2bg:"r1bg", r3bg:"r1bg", r2bar:"r1bar", r3bar:"r1bar" },              // classic: no pills, no bars
+                    themeOv:{ "--k-bg":"transparent", "--k-border":"transparent" } },
+    slicer:       { chipFmt:EC_CHIP, themeOv:EC_CHROME, slTitleFmt:{ pos:"left", size:10, weight:700, color:EC_MUT } },
+    resultfilter: { chipFmt:Object.assign({},EC_CHIP,{ fsize:11.5 }), themeOv:EC_CHROME },
+    metricgroup:  { chipFmt:Object.assign({},EC_CHIP,{ fsize:11.5 }), themeOv:EC_CHROME },
+    matrix:       Object.assign({}, EC_TBL, { typo:{ head:{ size:11 }, value:{ size:12 }, total:{ size:12 } } }),
+    table:        Object.assign({}, EC_TBL, { typo:{ head:{ size:11 }, value:{ size:12.5 }, total:{ size:12.5 } },
+                    totStyle:{ total:{ bg:"#FFFFFF", fg:EC_INK, bold:true, border:{ width:"med", style:"solid", color:EC_INK } } } }),
+    bar:          Object.assign({}, EC_AXES, { barCategoryGap:"34%",
+                    echartsOption:{ series:[{ barGap:"6%" }], legend:{ icon:"rect", itemWidth:10, itemHeight:10 } } }),
+    line:         EC_AXES, area:EC_AXES, combo:EC_AXES,
+    pie:          EC_PIE, donut:Object.assign({}, EC_PIE, { pieInner:"58%" }),
+    map:          { colorScale:"#3D65A8", vmType:"continuous", echartsOption:{ visualMap:{ text:["High","Low"] } } }
+  };
+
   const THEMES = {
     // ── DEFAULT · Azul BeyonData (valores actuales → cero cambio visual) ──
     "azul-beyondata": { name:"Azul BeyonData", dark:false, tokens:{
@@ -132,10 +165,10 @@
       "--k-brand":"#3D65A8","--k-brand-dark":"#1E3A5F",
       // charts — one-hue blue ramp, greys last
       "--k-series-1":"#1E3A5F","--k-series-2":"#3D65A8","--k-series-3":"#7A9CD0","--k-series-4":"#B7CBEA",
-      "--k-series-5":"#4F6B8E","--k-series-6":"#8A8F98","--k-series-7":"#C5CAD1","--k-series-8":"#DDE3EA",
+      "--k-series-5":"#8A8F98","--k-series-6":"#C5CAD1","--k-series-7":"#4F6B8E","--k-series-8":"#DDE3EA",
       "--k-heat-from":"#FFFFFF","--k-heat-to":"#D3DFF2","--k-heat-mid":"#7A9CD0",
       "--k-pos":"#2F7A34","--k-neg":"#B4322A",
-      "--k-axis-line":"#C5CAD1","--k-axis-grid":"#EDEFF2","--k-axis-label":"#6B717C",
+      "--k-axis-line":"#C9CDD3","--k-axis-grid":"#EDEFF2","--k-axis-label":"#6B717C",
       // tables — white head with grey ink, hairline grid, tinted total
       "--k-grid":"#EDEFF2","--k-zebra":"#F7F8FA","--k-head-bg":"#FFFFFF","--k-head-ink":"#6B717C",
       "--k-total-bg":"#F3F6FB","--k-total-ink":"#14171C",
@@ -145,7 +178,12 @@
       // chrome — navy bar, white canvas
       "--k-topbar-bg":"#1E3A5F","--k-topbar-ink":"#FFFFFF","--k-canvas-bg":"#FFFFFF",
       "--k-editor-bg":"#FFFFFF","--k-teal":"#3D65A8"
-    }}
+    },
+    // #128 · the Mode A recipe travels with the theme. Defaults per visual type; a visual's own key always wins.
+    visual: ECONOMIST_VISUAL,
+    chrome: { tabsPos:"top", tabStyle:{ shape:"square", bg:"transparent", ink:"#B9C7DC", selBg:"#FFFFFF", selInk:"#1E3A5F", size:13, bold:true, font:"'Helvetica Neue',Helvetica,Arial,sans-serif" } },
+    page:   { canvas:{ bg:{ type:"color", color:"#FFFFFF", opacity:1 }, grid:{ show:false, size:20, color:"rgba(0,0,0,.04)" } } }
+    }
   };
 
   window.BD_THEMES = { _default:"azul-beyondata", themes:THEMES };
