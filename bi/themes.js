@@ -117,6 +117,35 @@
       "--k-topbar-bg":"#3A352C","--k-topbar-ink":"#F5EFE3","--k-canvas-bg":"#F4EEE1",
       "--k-editor-bg":"#FBF7EF","--k-teal":"#4E8F88"
     }}
+  ,
+    // ── Economist × BeyonData (Mode A · Sales / daily operations) ──
+    // Flat, square, hairline rules, white canvas, one-hue blue ramp. Defined on the TCH report (3-dic-2026).
+    "economist": { name:"Economist × BeyonData", dark:false, tokens:{
+      // chassis — no cards: transparent panels, hairlines, square corners
+      "--k-bg":"#FFFFFF","--k-ink":"#14171C","--k-mut":"#6B717C",
+      "--k-border":"#E3E5E9","--k-panel":"transparent","--k-rule":"#E3E5E9",
+      "--k-track":"#EEF0F3","--k-radius":"0px","--k-font":"'Helvetica Neue',Helvetica,Arial,sans-serif",
+      // semantic (+ soft)
+      "--k-good":"#2F7A34","--k-good-soft":"#E9F3EA","--k-warn":"#C9930A","--k-warn-soft":"#FBF2DC",
+      "--k-bad":"#B4322A","--k-bad-soft":"#F8E6E4","--k-accent":"#3D65A8","--k-accent-soft":"#EAF0FA",
+      // brand
+      "--k-brand":"#3D65A8","--k-brand-dark":"#1E3A5F",
+      // charts — one-hue blue ramp, greys last
+      "--k-series-1":"#1E3A5F","--k-series-2":"#3D65A8","--k-series-3":"#7A9CD0","--k-series-4":"#B7CBEA",
+      "--k-series-5":"#4F6B8E","--k-series-6":"#8A8F98","--k-series-7":"#C5CAD1","--k-series-8":"#DDE3EA",
+      "--k-heat-from":"#FFFFFF","--k-heat-to":"#D3DFF2","--k-heat-mid":"#7A9CD0",
+      "--k-pos":"#2F7A34","--k-neg":"#B4322A",
+      "--k-axis-line":"#C5CAD1","--k-axis-grid":"#EDEFF2","--k-axis-label":"#6B717C",
+      // tables — white head with grey ink, hairline grid, tinted total
+      "--k-grid":"#EDEFF2","--k-zebra":"#F7F8FA","--k-head-bg":"#FFFFFF","--k-head-ink":"#6B717C",
+      "--k-total-bg":"#F3F6FB","--k-total-ink":"#14171C",
+      // slicers/chips — square, navy when selected
+      "--k-chip-bg":"#FFFFFF","--k-chip-ink":"#14171C","--k-chip-border":"#D5D9E0",
+      "--k-chip-sel-bg":"#1E3A5F","--k-chip-sel-ink":"#FFFFFF",
+      // chrome — navy bar, white canvas
+      "--k-topbar-bg":"#1E3A5F","--k-topbar-ink":"#FFFFFF","--k-canvas-bg":"#FFFFFF",
+      "--k-editor-bg":"#FFFFFF","--k-teal":"#3D65A8"
+    }}
   };
 
   window.BD_THEMES = { _default:"azul-beyondata", themes:THEMES };
