@@ -1228,7 +1228,7 @@ function renderMetricGroup(v){ const el=$("body_"+v.id); if(!el)return; const ch
 window.pickMetric=(gid,cid)=>{ const g=CP().visuals.find(x=>x.id===gid); if(!g)return; g.selected=cid; saveDash(); renderMetricGroup(g);
   const chip=(g.chips||[]).find(c=>c.id===cid); const fmt=chip&&chip.fmt;   // Opción 1: el chip arrastra su formato
   const tg=new Set(g.targets||[]); for(const tv of CP().visuals){ if(tg.has(tv.id)||tv.group===gid){ if(fmt)tv.fmt=fmt; renderVisual(tv); } } };
-function metricGroupOf(v){ return v.group?CP().visuals.find(x=>x.type==="metricgroup"&&x.id===v.group):null; }
+function metricGroupOf(v){ return (v.group&&typeof v.group==="string")?CP().visuals.find(x=>x.type==="metricgroup"&&x.id===v.group):null; }
 function effSQL(v){ const g=metricGroupOf(v); if(g){ const sel=g.selected||((g.chips||[])[0]&&g.chips[0].id); const s=(v.metricSQL||{})[sel]; if(s!=null&&String(s).trim()!=="") return s; } return v.sql; }
 /* Nivel 4 · Filtro de resultado: envuelve el SQL del visual en SELECT * FROM (...) WHERE col IN (...).
    Binding por visual en v.rfilters=[{rf,col}]. Selección vacía en el control = sin filtro (todos). */
@@ -1293,7 +1293,10 @@ function readRFBind(v){ const boxes=document.querySelectorAll(".e_rfbind"); if(!
   boxes.forEach(b=>{ if(!b.checked)return; const rf=b.dataset.rf; const colEl=document.querySelector(`.e_rfcol[data-rf="${rf}"]`); const col=colEl?colEl.value.trim():""; if(col)out.push({rf,col}); });
   v.rfilters=out; }
 /* Nivel 5 · Agrupación «Otros» — sección del editor (solo tarta/donut) + lector */
-function groupSectionHTML(v){ const g=v.group||{};
+/* #141 · «Otros» del quesito vive en v.pieGroup; v.group queda para el grupo de métrica (antes chocaban: un donut no podía
+   seguir a los chips de métrica y agrupar a la vez). Los JSON antiguos con group={on:…} se siguen leyendo. */
+function pieGroupOf(v){ return v.pieGroup||((v.group&&typeof v.group==="object")?v.group:null); }
+function groupSectionHTML(v){ const g=pieGroupOf(v)||{};
   return `<div class="sec ${g.on?"":"collapsed"}" style="margin-top:8px"><div class="sech">Agrupación · «Otros» <span class="hint" style="font-weight:400">· paso 5 (post-query)</span></div>
     <label style="display:flex;align-items:center;gap:8px;font-weight:600"><input type="checkbox" id="e_grp_on" ${g.on?"checked":""}> Agrupar el resto en «Otros»</label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
@@ -1306,8 +1309,9 @@ function groupSectionHTML(v){ const g=v.group||{};
 function readGroupSection(v){ if(!$("e_grp_on")){ return; } const on=$("e_grp_on").checked;
   const num=id=>{ const el=$(id); if(!el)return undefined; const t=el.value.trim(); return t===""?undefined:(+t); };
   const lbl=$("e_grp_label")?$("e_grp_label").value.trim():"";
-  if(on) v.group={on:true, topN:num("e_grp_topn"), pct:num("e_grp_pct"), min:num("e_grp_min"), label:lbl||undefined};
-  else delete v.group; }
+  if(v.group&&typeof v.group==="object")delete v.group;   // migra el formato antiguo
+  if(on) v.pieGroup={on:true, topN:num("e_grp_topn"), pct:num("e_grp_pct"), min:num("e_grp_min"), label:lbl||undefined};
+  else delete v.pieGroup; }
 /* ═══ Cross filters (#78) · sección del editor — emite / CTE por dimensión / recibe ═══ */
 const CF_EMIT_TYPES=["bar","line","pie","donut","table","matrix"];
 function cfDimsFor(type){ if(type==="pie"||type==="donut")return [{key:"series",label:"Porción / leyenda"}];
@@ -1759,7 +1763,7 @@ function applyAutoHeight(){
     const card=stage.querySelector('.gcard[data-id="'+_cssid(v.id)+'"]'); if(!card) return;
     const offset=deltas.reduce((s,d)=> s + ((d.top < v.y && d.id!==v.id)? d.delta : 0), 0);
     const top=v.y+offset, h=(card.__autoH!=null)?card.__autoH:v.h;
-    card.style.top=top+"px"; card.style.height=h+"px";
+    card.style.top=top+"px"; card.style.height=h+"px"; card.__off=offset;   // #143: desplazamiento por auto-altura (lo usa el arrastre)
     maxB=Math.max(maxB, top+h);
   });
   stage.style.height=(maxB+40)+"px";
@@ -2233,7 +2237,7 @@ function pieColors(v,rows,YC){ const n=rows.length,vals=rows.map(r=>+r[YC]); con
   if(pal==="single")return rows.map(()=>vColor(v)||chTok(v,"--k-series-1","#3D65A8"));
   if(pal==="scale"){ const sc=resolveScale(v.colorScale,v)||brandHeat(v); const mn=Math.min(...vals),mx=Math.max(...vals); return vals.map(val=>lerpColor(sc.from,sc.to,(val-mn)/((mx-mn)||1))); }
   const P=vColors(v); return rows.map((r,i)=>P[i%P.length]); }
-function renderPie(v,rows){ const ch=ensureEchart(v); if(!ch)return; const XC=v.x2||"k",YC=v.y2||"v"; rows=applyGroupOther(rows,v.group,XC,YC);
+function renderPie(v,rows){ const ch=ensureEchart(v); if(!ch)return; const XC=v.x2||"k",YC=v.y2||"v"; rows=applyGroupOther(rows,pieGroupOf(v),XC,YC);
   if(v.pieSort==="desc"||v.pieSort==="asc"){ rows=rows.slice().sort((a,b)=>{const d=(+b[YC]||0)-(+a[YC]||0);return v.pieSort==="asc"?-d:d;}); }
   const total=rows.reduce((a,b)=>a+(+b[YC]),0); const cols=pieColors(v,rows,YC); const donut=v.type==="donut";
   const sc=v.sliceColor||null, bw=v.sliceGap?+v.sliceGap:0, brd=v.sliceRound?+v.sliceRound:0, bcol=v.sliceBorderColor||"#ffffff";
@@ -2375,6 +2379,10 @@ let _worldMapP=null;
 function ensureWorldMap(){ if(_worldMapP)return _worldMapP; _worldMapP=fetch((window.BD_LIBS&&BD_LIBS.worldMap)||"./lib/world.geo.json").then(r=>r.json()).then(j=>{echarts.registerMap("world",j);return true;}); return _worldMapP; }
 async function renderMap(v,rows){ const ch=ensureEchart(v); if(!ch)return; await ensureWorldMap(); const XC=v.x2||"k",YC=v.y2||"v",fmt=v.fmt||"int";
   const data=rows.filter(r=>r[XC]!=null).map(r=>({name:r[XC],value:+r[YC]})); const vals=data.map(d=>d.value); const mn=vals.length?Math.min(...vals):0,mx=vals.length?Math.max(...vals):1;
+  // #142 · etiquetas con valor en los N países principales (v.mapLabels="top", v.mapLabelsTop=N, por defecto 8): nombre + cifra formateada
+  if(v.mapLabels==="top"){ const n=+v.mapLabelsTop||8, top=new Set(data.slice().sort((a,b)=>b.value-a.value).slice(0,n).map(d=>d.name));
+    data.forEach(d=>{ if(top.has(d.name)) d.label={show:true,formatter:p=>`${p.name}\n${fmtValue(p.value,fmt)}`,fontSize:10,fontWeight:700,lineHeight:12,
+      color:chTok(v,"--k-ink","#1E3A5F"),textBorderColor:"rgba(255,255,255,.92)",textBorderWidth:2.5}; }); }
   const sc=resolveScale(v.colorScale,v)||brandHeat(v);
   const vm=(v.vmType==="piecewise")?{type:"piecewise",min:mn,max:mx,splitNumber:5}:{type:"continuous",min:mn,max:(mx>mn?mx:mn+1),calculable:true};
   ch.setOption({ backgroundColor:"transparent",
@@ -2384,7 +2392,7 @@ async function renderMap(v,rows){ const ch=ensureEchart(v); if(!ch)return; await
       itemStyle:{borderColor:"#fff",borderWidth:.5,areaColor:"#eef2f3"},
       emphasis:{label:{show:false},itemStyle:{areaColor:"#E0A800"}},
       select:{itemStyle:{areaColor:"#E0A800"}},
-      label:{show:!!v.mapLabels,fontSize:9,color:"#44555c"}, data }]
+      label:{show:!!v.mapLabels&&v.mapLabels!=="top",fontSize:9,color:"#44555c"}, data }]
   },true);
   ch.off("click");
   applyEch(v); ch.resize(); }
@@ -2838,7 +2846,7 @@ function selClear(){ if(SEL.size){ SEL.clear(); selPaint(); } }
 function selOnly(id){ SEL=new Set([id]); selPaint(); }
 function selToggle(id){ SEL.has(id)?SEL.delete(id):SEL.add(id); selPaint(); }
 function selAll(){ SEL=new Set(selCards().map(c=>c.dataset.id)); selPaint(); }
-function selNudge(dx,dy){ if(!SEL.size)return; [...SEL].forEach(sid=>{ const v=CP().visuals.find(x=>x.id===sid); if(!v)return; v.x=Math.max(0,v.x+dx); v.y=Math.max(0,v.y+dy); const c=document.querySelector(`#stage .gcard[data-id="${sid}"]`); if(c){c.style.left=v.x+"px";c.style.top=v.y+"px";} }); growStage(); saveDash(); }
+function selNudge(dx,dy){ if(!SEL.size)return; [...SEL].forEach(sid=>{ const v=CP().visuals.find(x=>x.id===sid); if(!v)return; v.x=Math.max(0,v.x+dx); v.y=Math.max(0,v.y+dy); const c=document.querySelector(`#stage .gcard[data-id="${sid}"]`); if(c){c.style.left=v.x+"px";c.style.top=(v.y+(c.__off||0))+"px";} }); growStage(); try{applyAutoHeight();}catch(_){} saveDash(); }
 function attachInteract(){
   const st=$("stage"); st.onpointerdown=ev=>{ if(ev.target===st||ev.target.id==="guides") selClear(); };
   selCards().forEach(card=>{ const id=card.dataset.id; const v=CP().visuals.find(x=>x.id===id);
@@ -2852,9 +2860,9 @@ function attachInteract(){
         let adx,ady,gs=[];
         if(items.length>1){ adx=Math.round(dx/GRIDSZ)*GRIDSZ; ady=Math.round(dy/GRIDSZ)*GRIDSZ; }
         else { const r=snapMove(prim,ox+dx,oy+dy); adx=r.x-ox; ady=r.y-oy; gs=r.gs; }
-        items.forEach(it=>{ it.v.x=Math.max(0,it.ox+adx); it.v.y=Math.max(0,it.oy+ady); if(it.card){ it.card.style.left=it.v.x+"px"; it.card.style.top=it.v.y+"px"; } });
+        items.forEach(it=>{ it.v.x=Math.max(0,it.ox+adx); it.v.y=Math.max(0,it.oy+ady); if(it.card){ it.card.style.left=it.v.x+"px"; it.card.style.top=(it.v.y+(it.card.__off||0))+"px"; } });
         showGuides(gs); };
-      const up=()=>{window.removeEventListener("pointermove",mv);window.removeEventListener("pointerup",up);clearGuides();growStage();saveDash();};
+      const up=()=>{window.removeEventListener("pointermove",mv);window.removeEventListener("pointerup",up);clearGuides();growStage();try{applyAutoHeight();}catch(_){}saveDash();};
       window.addEventListener("pointermove",mv); window.addEventListener("pointerup",up); };
     rz.onpointerdown=ev=>{ if(MODE!=='edit')return; ev.preventDefault(); ev.stopPropagation(); const sx=ev.clientX,sy=ev.clientY,ow=v.w,oh=v.h;
       const mv=e=>{ const r=snapResize(v,ow+(e.clientX-sx),oh+(e.clientY-sy)); v.w=r.w; v.h=r.h; card.style.width=v.w+"px"; card.style.height=v.h+"px"; if(charts[id])charts[id].resize(); showGuides(r.gs); };
