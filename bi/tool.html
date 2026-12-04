@@ -13,6 +13,20 @@
   /* panel de filtros colapsable */
   #filterpanel{flex:0 0 auto;background:var(--surface);border-bottom:1px solid var(--border);padding:8px 16px;z-index:38;position:relative;display:flex;flex-direction:column}
   #filterpanel .fp-head{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--teal-d);font-size:13px}
+  /* #137 · panel "tarjeta": barra blanca fija arriba, grupos separados por filetes, etiquetas en versalitas y chips del tema */
+  #filterpanel.look-card{background:var(--k-bg,#fff);border-bottom:0;box-shadow:0 1px 0 var(--k-border,#e3e6ea),0 6px 18px rgba(16,40,50,.06);padding:8px 22px 12px}
+  #filterpanel.look-card .fp-head{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--k-brand-dark,#1E3A5F)}
+  #filterpanel.look-card .fp-head .sp span{border:0;background:var(--k-accent-soft,#EAF0FA);color:var(--k-brand-dark,#1E3A5F);border-radius:12px;font-size:11px;letter-spacing:0;text-transform:none;font-weight:600}
+  #filterpanel.look-card:not(.vert) .fp-body{flex-wrap:nowrap;gap:0;padding:8px 0 0;overflow-x:auto}
+  #filterpanel.look-card:not(.vert) .fp-body>.fslc,#filterpanel.look-card:not(.vert) .fp-params>.fslc{padding:0 16px;border-left:1px solid var(--k-border,#e3e6ea);max-width:none;flex:0 0 auto}
+  #filterpanel.look-card:not(.vert) .fp-body>*:first-child,#filterpanel.look-card:not(.vert) .fp-body>*:first-child>.fslc:first-child,#filterpanel.look-card:not(.vert) .fp-params>.fp-sectitle+.fslc{border-left:0;padding-left:0}
+  #filterpanel.look-card .fslabel{font-size:9.5px;font-weight:800;letter-spacing:.12em;color:var(--k-mut,#8a8f98)}
+  #filterpanel.look-card .fslabel .ptok{display:none}
+  #filterpanel.look-card:not(.vert) .fp-params{flex:0 0 auto;width:auto;border-bottom:0;padding:0;margin:0;gap:0;flex-wrap:nowrap}
+  #filterpanel.look-card .fp-params .fp-sectitle{display:none}
+  #filterpanel.look-card .fslc .pills{max-height:none;overflow:visible}
+  #filterpanel.look-card .pchip,#filterpanel.look-card .pill{border-radius:16px;padding:2px 9px;font-size:11.5px;font-weight:600;border:1px solid var(--k-chip-border,#E2E8EB);background:var(--k-chip-bg,#fff);color:var(--k-chip-ink,#1A2B33);white-space:nowrap}
+  #filterpanel.look-card .pchip.on,#filterpanel.look-card .pill.on{background:var(--k-brand-dark,#1E3A5F);border-color:var(--k-brand-dark,#1E3A5F);color:#fff}
   #filterpanel .fp-head .cnt{color:var(--teal);font-weight:700}
   #filterpanel .fp-head .sp{margin-left:auto;display:flex;gap:5px}
   #filterpanel .fp-head .sp span{cursor:pointer;color:var(--muted);border:1px solid var(--border);border-radius:7px;padding:2px 8px;font-size:12px}
@@ -177,7 +191,7 @@
       background:linear-gradient(135deg,transparent 50%,#9fb0b6 50%,#9fb0b6 60%,transparent 60%,transparent 72%,#9fb0b6 72%,#9fb0b6 82%,transparent 82%);border-radius:0 0 11px 0;opacity:0}
   .gcard:hover .rz{opacity:1}
   .pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-  .pill{padding:4px 11px;border:1px solid var(--k-chip-border,#E2E8EB);border-radius:20px;background:var(--k-chip-bg,#fff);color:var(--k-chip-ink,#1A2B33);cursor:pointer;font-size:12.5px;user-select:none}
+  .pill{padding:4px 11px;border:1px solid var(--k-chip-border,#E2E8EB);border-radius:20px;background:var(--k-chip-bg,#fff);color:var(--k-chip-ink,#1A2B33);cursor:pointer;font-size:12.5px;user-select:none;white-space:nowrap}
   .pill.on{background:var(--k-chip-sel-bg,#3D65A8);color:var(--k-chip-sel-ink,#fff);border-color:var(--k-chip-sel-bg,#3D65A8)} .pill.all{font-weight:700}
   .plc{opacity:.6;font-size:11px;font-weight:600} .pill.on .plc{opacity:.85}
   .sl-search{width:100%;padding:5px 9px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;font-size:12.5px}
@@ -1402,7 +1416,7 @@ function renderPanel(){ const P=PANEL(); const el=$("filterpanel"); const main=$
   if(P.hidden && !viewMode){ if(main)main.classList.remove("side"); el.style.display="none"; el.innerHTML=""; return; }
   const collapsed=P.collapsed&&!viewMode;   // en visor el panel va siempre expandido
   const side=(P.orient==="vertical")&&!collapsed; const sidePush=side&&!P.overlay; if(main)main.classList.toggle("side",sidePush);
-  el.className=(collapsed?"collapsed ":"")+(P.orient==="vertical"?"vert":"");
+  el.className=(collapsed?"collapsed ":"")+(P.orient==="vertical"?"vert":"")+(P.look==="card"?" look-card":"");   // #137 estilo del panel
   el.style.background=(collapsed||!P.bg)?"":hexToRgba(P.bg,P.bgAlpha==null?1:P.bgAlpha);   // sin fondo propio → lo gobierna var(--surface) del tema
   if(collapsed){ el.innerHTML=`<div class="fp-head" onclick="togglePanel()">⚑ Filtros${cnt} &nbsp;▾</div>`; return; }
   if(P.overlay && !viewMode){ el.style.position="absolute"; el.style.zIndex="36"; el.style.boxShadow="0 2px 10px rgba(16,40,50,.12)";
@@ -1439,6 +1453,8 @@ window.editPanel=()=>{ const P=PANEL(); openDrawer("Editar panel de filtros",`
     <div class="row"><div><label>Posición</label><select id="p_pos" onchange="panelLive()"><option value="horizontal" ${P.orient!=="vertical"?"selected":""}>Arriba (barra)</option><option value="vertical" ${P.orient==="vertical"?"selected":""}>Izquierda (lateral)</option></select></div>
       <div><label id="p_sizelbl">${P.orient==="vertical"?"Ancho":"Alto"} (px)</label><input id="p_size" type="number" min="48" step="4" value="${P.size||(P.orient==="vertical"?320:160)}" oninput="panelLive()"></div></div>
     <div class="hint"><b>Arriba</b> = ancho completo, ajustas el <b>alto</b>. <b>Izquierda</b> = alto completo, ajustas el <b>ancho</b>.</div></div>
+  <div class="sec"><div class="sech">Estilo</div>
+    <select id="p_look" onchange="panelLive()"><option value="" ${P.look!=="card"?"selected":""}>Clásico</option><option value="card" ${P.look==="card"?"selected":""}>Tarjeta (barra blanca, grupos separados, chips del tema)</option></select></div>
   <div class="sec"><div class="sech">Comportamiento</div>
     <select id="p_mode" onchange="panelLive()"><option value="push" ${!P.overlay?"selected":""}>Empuja el contenido (lo mueve a la derecha/abajo)</option><option value="overlay" ${P.overlay?"selected":""}>Superpuesto (flota sobre los gráficos)</option></select></div>
   <div class="sec"><div class="sech">Color de fondo</div>${colorField("p_bg",P.bg||"#ffffff")}
@@ -1449,6 +1465,7 @@ window.panelLive=()=>{ const P=PANEL();
   if($("p_pos")){ const no=$("p_pos").value; if(no!==P.orient){ P.orient=no; P.size=no==="vertical"?320:160; if($("p_size"))$("p_size").value=P.size; if($("p_sizelbl"))$("p_sizelbl").textContent=(no==="vertical"?"Ancho":"Alto")+" (px)"; } }
   if($("p_size"))P.size=Math.max(48,+$("p_size").value||P.size||160);
   if($("p_mode"))P.overlay=$("p_mode").value==="overlay";
+  if($("p_look")){ const lk=$("p_look").value; if(lk)P.look=lk; else delete P.look; }
   if($("p_bg"))P.bg=$("p_bg").value||"#ffffff";
   if($("p_alpha"))P.bgAlpha=(+$("p_alpha").value||0)/100;
   saveDash(); paintPanel(); setTimeout(()=>{for(const id in charts)charts[id].resize();},40); };
@@ -1467,7 +1484,7 @@ function renderTabs(){ const el=$("pagetabs"); if(!el)return;
   el.innerHTML=DASH.pages.map((p,i)=>{ const on=i===DASH.active;
       return `<span class="ptab ${on?'on':''}" style="${tabInline(p,on,ts)}" onclick="switchPage(${i})" ondblclick="renamePage(${i})" title="doble-clic para renombrar">${p.icon?esc(p.icon)+' ':''}${esc(p.name)}${DASH.pages.length>1?` <span class="px" title="eliminar página" onclick="event.stopPropagation();delPage(${i})">✕</span>`:""}</span>`; }).join("")
     +`<span class="ptab add" onclick="addPage()" title="nueva página">＋</span>`
-    +`<span class="ptab tabcfg" onclick="tabsMenu()" title="Posición y estilo de las pestañas">⚙</span>`; }
+    +`<span class="ptab tabcfg" onclick="openPageJSON()" title="{ } Config de esta página (Alt+J)">{ }</span>`+`<span class="ptab tabcfg" onclick="tabsMenu()" title="Posición y estilo de las pestañas">⚙</span>`; }
 function tabInline(p,active,ts){ ts=ts||(DASH&&DASH.tabStyle)||{};
   const bg=active?(ts.selBg||"var(--bg)"):(p.tabColor||ts.bg||"");
   const ink=active?(ts.selInk||"var(--teal-d)"):(ts.ink||"");
@@ -3835,7 +3852,10 @@ window.openJSON=()=>openDrawer("Config JSON",`<div class="hint">El documento com
 window.applyJSON=async()=>{ try{ const d=JSON.parse($("j_cfg").value); let doc; if(d.pages)doc=d; else if(d.visuals)doc={pages:[{id:"pg_main",name:"Página 1",panel:d.panel||{collapsed:false,orient:"horizontal"},visuals:d.visuals}],active:0}; else throw new Error("falta 'pages' o 'visuals'"); DASH=doc; ensureParams(); if(DASH.active==null||DASH.active>=DASH.pages.length)DASH.active=0; saveDash(); disposeCharts(); await buildSlicerOpts(); renderTabs(); layoutStage(); paintPanel(); await refreshAll(); closeDrawer(); }catch(e){ $("j_err").textContent="JSON inválido: "+e.message; } };
 /* JSON de UNA sola página: export (pre-relleno) + import que reemplaza SOLO esa
    página por su id (fallback: la activa), sin tocar las demás páginas ni los params. */
-window.openPageJSON=()=>openDrawer("JSON de esta página",`<div class="hint">Solo <b>esta página</b> (<code>${esc(CP().name)}</code>): su <code>panel</code> y sus <code>visuals</code>. Al aplicar, reemplaza la página con el mismo <code>id</code> (o la activa si no existe) y deja intactas las demás páginas y los parámetros.</div><textarea id="jp_cfg" style="min-height:62vh;font-family:Consolas,monospace;font-size:12.5px">${esc(JSON.stringify(CP(),null,2))}</textarea><div style="display:flex;gap:8px"><button class="primary" onclick="applyPageJSON()">Aplicar a esta página</button><button onclick="closeDrawer()">Cancelar</button></div><div class="hint" id="jp_err" style="color:#b4322a"></div>`);
+window.openPageJSON=()=>openDrawer("JSON de esta página",`<div class="hint">Solo <b>esta página</b> (<code>${esc(CP().name)}</code>): su <code>panel</code> y sus <code>visuals</code>. Al aplicar, reemplaza la página con el mismo <code>id</code> (o la activa si no existe) y deja intactas las demás páginas y los parámetros.</div><textarea id="jp_cfg" style="min-height:62vh;font-family:Consolas,monospace;font-size:12.5px">${esc(JSON.stringify(CP(),null,2))}</textarea><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" onclick="applyPageJSON()">Aplicar a esta página</button><button id="jp_copy" onclick="copyPageJSON()" title="Copia el JSON de esta página al portapapeles">⧉ Copiar</button><button onclick="pastePageJSON()" title="Sustituye el texto por lo que tengas en el portapapeles (luego pulsa Aplicar)">📋 Pegar</button><button onclick="closeDrawer()">Cancelar</button><span class="hint" style="margin-left:auto;align-self:center">Atajo: <b>Alt+J</b></span></div><div class="hint" id="jp_err" style="color:#b4322a"></div>`);
+/* #139 · copiar / pegar el JSON de la página sin seleccionar a mano */
+window.copyPageJSON=async()=>{ const ta=$("jp_cfg"), b=$("jp_copy"); if(!ta)return; try{ await navigator.clipboard.writeText(ta.value); }catch(e){ ta.select(); document.execCommand("copy"); } if(b){ b.textContent="✓ Copiado"; setTimeout(()=>{ if($("jp_copy"))$("jp_copy").textContent="⧉ Copiar"; },1600); } };
+window.pastePageJSON=async()=>{ const ta=$("jp_cfg"); if(!ta)return; try{ const t=await navigator.clipboard.readText(); if(t){ ta.value=t; $("jp_err").textContent=""; } }catch(e){ $("jp_err").textContent="El navegador no deja leer el portapapeles: pega con Ctrl+V en el cuadro."; ta.focus(); ta.select(); } };
 window.applyPageJSON=async()=>{ try{ const p=JSON.parse($("jp_cfg").value);
     if(p.pages)throw new Error("esto es el dashboard completo (tiene 'pages'); usa «{ } Config»");
     if(!p.visuals||!Array.isArray(p.visuals))throw new Error("falta 'visuals' (debe ser una sola página)");
@@ -3924,6 +3944,7 @@ async function boot(){
     if((e.ctrlKey||e.metaKey)&&k==="z"&&!e.shiftKey){ e.preventDefault(); undo(); }
     else if((e.ctrlKey||e.metaKey)&&(k==="y"||(k==="z"&&e.shiftKey))){ e.preventDefault(); redo(); }
     else if((e.ctrlKey||e.metaKey)&&k==="a"){ e.preventDefault(); selAll(); }
+    else if(e.altKey&&!e.ctrlKey&&!e.metaKey&&(k==="j"||e.code==="KeyJ")){ e.preventDefault(); openPageJSON(); }   // #139 Alt+J = { } Config página
     else if(k==="escape"){ selClear(); }
     else if(SEL.size&&k.indexOf("arrow")===0){ e.preventDefault(); const s=e.shiftKey?10:1; selNudge(k==="arrowleft"?-s:k==="arrowright"?s:0, k==="arrowup"?-s:k==="arrowdown"?s:0); } });
   // El tool aparece YA; los visuales se rellenan por su cuenta (cada uno con su carga/error).
