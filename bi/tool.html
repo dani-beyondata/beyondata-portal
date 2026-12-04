@@ -100,6 +100,14 @@
   body[data-tabspos="left"] #pagetabs .ptab,body[data-tabspos="right"] #pagetabs .ptab{white-space:normal}
   body[data-tabspos="left"] #pagetabs .ptab{border-radius:9px 0 0 9px}
   body[data-tabspos="right"] #pagetabs .ptab{border-radius:0 9px 9px 0}
+  #pagetabs .ptab .tn{display:none}
+  #pagetabs .ptab.tabcol{display:none}
+  body[data-tabspos="left"] #pagetabs .ptab.tabcol,body[data-tabspos="right"] #pagetabs .ptab.tabcol{display:flex;justify-content:center;background:transparent;color:#bfe0da;font-weight:800;font-size:14px;padding:2px 6px;margin-bottom:4px}
+  body[data-tabspos="left"] #pagetabs .ptab.tabcol:hover,body[data-tabspos="right"] #pagetabs .ptab.tabcol:hover{color:#fff}
+  body[data-tabscol="1"] #pagetabs{width:48px!important;padding:10px 4px}
+  body[data-tabscol="1"] #pagetabs .ptab{justify-content:center;padding:8px 0}
+  body[data-tabscol="1"] #pagetabs .ptab .tl,body[data-tabscol="1"] #pagetabs .ptab .px,body[data-tabscol="1"] #pagetabs .ptab.add,body[data-tabscol="1"] #pagetabs .ptab.tabcfg{display:none}
+  body[data-tabscol="1"] #pagetabs .ptab .tn{display:inline;font-weight:800}
   #pagetabs[data-shape="pill"] .ptab{border-radius:999px!important}
   #pagetabs[data-shape="square"] .ptab{border-radius:0!important}
   #canvaswrap{overflow:auto;padding:16px;flex:1 1 auto;min-height:0}
@@ -329,6 +337,32 @@ table.dt.mx.frz1 tbody tr.mx-sub td:first-child{background:var(--sub-bg,var(--k-
   /* zona central: filtros arriba (barra) o a la izquierda (lateral) */
   #main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;position:relative}
   #main.side{flex-direction:row}
+  /* #151 · panel lateral */
+  #filterpanel.vert{padding:0}
+  #filterpanel.vert .fp-head{padding:11px 10px 10px 14px;border-bottom:1px solid var(--border);gap:6px;flex:0 0 auto}
+  #filterpanel.vert .fp-head .fp-ttl{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--k-brand-dark,#1E3A5F);white-space:nowrap}
+  #filterpanel.vert .fp-head .sp{gap:1px;flex-wrap:wrap;justify-content:flex-end}
+  #filterpanel.vert .fp-head .sp span.ib{width:26px;height:26px;padding:0;border:0;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;color:var(--muted);background:transparent;line-height:1}
+  #filterpanel.vert .fp-head .sp span.ib:hover{background:var(--k-accent-soft,#EAF0FA);color:var(--k-brand-dark,#1E3A5F)}
+  #filterpanel.vert .fp-body{display:block;padding:0;overflow:auto}
+  #filterpanel.vert .fp-sec{border-bottom:1px solid var(--border)}
+  #filterpanel.vert .fp-sec.params{background:var(--k-accent-soft,#F2F5FA)}
+  #filterpanel.vert .fp-sech{display:flex;align-items:center;gap:7px;padding:10px 14px;font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--k-brand-dark,#1E3A5F);cursor:pointer;user-select:none}
+  #filterpanel.vert .fp-sech .chev{font-size:9px;color:var(--muted);transition:transform .15s;width:10px}
+  #filterpanel.vert .fp-sec.closed .chev{transform:rotate(-90deg)}
+  #filterpanel.vert .fp-sec.closed .fp-secb{display:none}
+  #filterpanel.vert .fp-sech .n{margin-left:auto;font-size:10px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:0 7px}
+  #filterpanel.vert .fp-secb{padding:0 14px 12px}
+  #filterpanel.vert .fp-secb>.fslc{display:block;width:auto;min-width:0;max-width:none;padding:11px 0 12px;border-top:1px solid var(--border)}
+  #filterpanel.vert .fp-sec.params .fp-secb>.fslc{border-top-color:rgba(30,58,95,.12)}
+  #filterpanel.vert .fp-secb>.fslc:first-child{border-top:0;padding-top:2px}
+  #filterpanel.vert .fslabel{margin-bottom:7px}
+  #filterpanel.vert .fslabel .act{color:var(--k-accent,#3D65A8);font-size:9px}
+  #filterpanel.vert .fslc .pills,#main.side #filterpanel.vert .fslc .pills{max-height:none;overflow:visible}
+  #filterpanel.vert .pchips,#filterpanel.vert .pills{gap:4px}
+  #filterpanel.vert .pchip,#filterpanel.vert .pill{font-size:11.5px;padding:2px 9px}
+  #filterpanel.vert .fp-add{display:block;width:100%;margin-top:6px;padding:6px 8px;border:1px dashed var(--border);border-radius:8px;background:transparent;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer;text-align:center}
+  #filterpanel.vert .fp-add:hover{border-color:var(--k-accent,#3D65A8);color:var(--k-brand-dark,#1E3A5F);background:var(--surface)}
   #main.side #filterpanel{border-bottom:none;border-right:1px solid var(--border);height:100%;overflow:auto;flex:0 0 auto}
   #main.side #filterpanel .fp-body{flex-flow:row wrap;align-content:flex-start;max-height:none;width:auto}
   /* explorador de datos (panel izquierdo) */
@@ -984,12 +1018,13 @@ window.saveParam=i=>{ const type=$("pf_type").value; const vals=$("pf_vals").val
   const p={token:tok,label:$("pf_label").value.trim()||tok,type,disp:$("pf_disp").value,values:vals,value:def};
   if(!DASH.params)DASH.params=[]; const dup=DASH.params.findIndex((x,j)=>x.token===tok&&j!==i); if(dup>=0){ alert("Ya existe un parámetro con ese token."); return; }
   if(i>=0)DASH.params[i]=p; else DASH.params.push(p); saveDash(); closeDrawer(); paintPanel(); refreshAll(); };
-function paramsPanelHTML(){ const ps=getParams();
+function paramsPanelHTML(){ return `<div class="fp-params"><div class="fp-sectitle">Parámetros</div>${paramRowsHTML()}<button class="sm pxadd" onclick="newParam()">＋ Parámetro</button></div>`; }
+function paramRowsHTML(){ const ps=getParams();
   const rows=ps.map((p,i)=>{ const opts=p.values.map(val=>{ const sel=String(p.value)===String(val);
       return p.disp==="list"?`<option ${sel?"selected":""}>${esc(String(val))}</option>`:`<button class="pchip${sel?" on":""}" onclick="setParam('${p.token}','${esc(String(val))}')">${esc(String(val))}</button>`; }).join("");
     const ctrl=p.disp==="list"?`<select onchange="setParam('${p.token}',this.value)">${opts}</select>`:`<div class="pchips">${opts}</div>`;
     return `<div class="fslc"><div class="fslabel"><span class="ttl">${esc(p.label)} <code class="ptok">${esc(p.token)}</code></span><span style="flex:0 0 auto"><span class="mv" title="editar" onclick="editParam(${i})">✎</span> <span class="mv" title="quitar" onclick="delParam(${i})">✕</span></span></div>${ctrl}</div>`; }).join("");
-  return `<div class="fp-params"><div class="fp-sectitle">Parámetros</div>${rows}<button class="sm pxadd" onclick="newParam()">＋ Parámetro</button></div>`; }
+  return rows; }
 function paramRefHTML(v){ const ps=getParams(); if(!ps.length)return ""; const used=new Set(paramsUsedIn([v.sql,v.sqlCY].filter(Boolean).join(" ")).map(p=>p.token));
   return `<div class="paramref"><div class="prh">Parámetros disponibles · solo referencia (escríbelos en el SQL)</div><div class="prlist">`+ps.map(p=>`<span class="prtok${used.has(p.token)?" used":""}"><code>${esc(p.token)}</code> = ${esc(String(p.value))} <span class="prlbl">${esc(p.label)}</span>${used.has(p.token)?' <span class="prused">● en uso</span>':''}</span>`).join("")+`</div></div>`; }
 
@@ -1431,9 +1466,26 @@ function renderPanel(){ const P=PANEL(); const el=$("filterpanel"); const main=$
   const iconsOff=document.body.classList.contains("cf-icons-off");
   const icTog=`<span onclick="cfToggleIcons()" title="Iconos de filtro en los gráficos: punto o ninguno">${iconsOff?"○":"◉"} iconos</span>`;
   const headSp = viewMode ? `<span class="sp">${clr}${icTog}</span>` : `<span class="sp">${clr}${icTog}<span onclick="togglePanelOrient()" title="arriba (barra) / izquierda (lateral)">⇄ ${P.orient==="vertical"?"lateral":"barra"}</span><span onclick="editPanel()" title="posición, tamaño, color, modo">✎ Editar</span><span onclick="togglePanel()" title="colapsar a pastilla">– colapsar</span><span onclick="togglePanelHidden()" title="ocultar el panel por completo">⊘ ocultar</span></span>`;
+  if(side){ el.innerHTML=vertPanelHTML(P,viewMode,sls,nA,cnt,iconsOff); if(!viewMode)attachPanelResizer(); return; }   // #151 · panel lateral rediseñado
   el.innerHTML=`<div class="fp-head">⚑ Filtros${cnt}${headSp}</div>`+
     `<div class="fp-body">`+paramsPanelHTML()+(sls.length?sls.map(v=>`<div class="fslc" data-id="${v.id}"${v.ph?` data-ph="1"`:""}${(v.pw||v.ph)?` style="${v.pw?`flex:none;width:${v.pw}px;max-width:none;`:""}${v.ph?`--slph:${v.ph}px`:""}"`:""}><div class="fslabel"><span class="ttl">${esc(v.label||v.slColumn)}</span><span style="flex:0 0 auto"><span class="mv" title="editar" onclick="editVisual('${v.id}')">✎</span> <span class="mv" title="sacar al lienzo" onclick="moveSlicer('${v.id}','canvas')">↗</span> <span class="mv" title="quitar" onclick="delVisual('${v.id}')">✕</span></span></div><div id="body_${v.id}"></div>${viewMode?"":`<div class="fslc-rz" title="arrastrar la esquina para redimensionar"></div>`}</div>`).join(""):(viewMode?"":`<div class="hint">Panel vacío. Añade un filtro con <b>＋ Filtro</b>, o saca uno del lienzo con ↗.</div>`))+(viewMode?"":`<button class="sm pxadd" style="margin-top:6px" onclick="newFilter()">＋ Filtro</button>`)+`</div>`+(viewMode?"":`<div class="fp-rz"></div>`);
   if(!viewMode){ attachPanelResizer(); attachSlicerResizers(); } }
+/* #151 · panel lateral: cabecera con iconos, secciones Parámetros / Filtros plegables, cada filtro a todo el ancho y separado,
+   todas las opciones visibles (se ignora el ancho/alto fijado para la barra horizontal), botones de añadir al final de cada sección. */
+function fpSecOpen(k){ try{ return localStorage.getItem("bd_fpsec_"+k)!=="0"; }catch(e){ return true; } }
+window.fpSecTog=k=>{ try{ localStorage.setItem("bd_fpsec_"+k,fpSecOpen(k)?"0":"1"); }catch(e){} paintPanel(); };
+function vertPanelHTML(P,viewMode,sls,nA,cnt,iconsOff){
+  const ib=(ic,t,fn)=>`<span class="ib" title="${t}" onclick="${fn}">${ic}</span>`;
+  const icons=(nA?ib("⌦","limpiar todos los filtros","clearPageFilters()"):"")+ib(iconsOff?"○":"◉","iconos de filtro en los gráficos: punto o ninguno","cfToggleIcons()")
+    +(viewMode?"":ib("⇄","pasar a barra (arriba)","togglePanelOrient()")+ib("✎","editar panel: posición, tamaño, color","editPanel()")+ib("‹","plegar a pastilla","togglePanel()")+ib("⊘","ocultar el panel","togglePanelHidden()"));
+  const ps=getParams();
+  const sec=(k,title,n,body)=>`<div class="fp-sec ${k}${fpSecOpen(k)?"":" closed"}"><div class="fp-sech" onclick="fpSecTog('${k}')"><span class="chev">▾</span>${title}<span class="n">${n}</span></div><div class="fp-secb">${body}</div></div>`;
+  const params=(ps.length||!viewMode)?sec("params","Parámetros",ps.length,paramRowsHTML()+(viewMode?"":`<button class="fp-add" onclick="newParam()">＋ Parámetro</button>`)):"";
+  const actOf=v=>{ const f=FILTERS[v.id]; return f&&fActive(f); };
+  const fl=sls.map(v=>`<div class="fslc" data-id="${v.id}"><div class="fslabel"><span class="ttl">${esc(v.label||v.slColumn)}${actOf(v)?' <span class="act" title="filtro activo">●</span>':''}</span>${viewMode?"":`<span style="flex:0 0 auto"><span class="mv" title="editar" onclick="editVisual('${v.id}')">✎</span> <span class="mv" title="sacar al lienzo" onclick="moveSlicer('${v.id}','canvas')">↗</span> <span class="mv" title="quitar" onclick="delVisual('${v.id}')">✕</span></span>`}</div><div id="body_${v.id}"></div></div>`).join("")
+    ||(viewMode?"":`<div class="hint">Panel vacío. Añade un filtro, o saca uno del lienzo con ↗.</div>`);
+  const filters=sec("filters","Filtros",nA?`${nA} activo${nA>1?"s":""}`:sls.length,fl+(viewMode?"":`<button class="fp-add" onclick="newFilter()">＋ Filtro</button>`));
+  return `<div class="fp-head"><span class="fp-ttl">⚑ Filtros${cnt}</span><span class="sp">${icons}</span></div><div class="fp-body">${params}${filters}</div>`+(viewMode?"":`<div class="fp-rz"></div>`); }
 function attachSlicerResizers(){ const el=$("filterpanel"); if(!el)return;
   el.querySelectorAll(".fslc-rz").forEach(h=>{ const fslc=h.closest(".fslc"); const id=fslc&&fslc.getAttribute("data-id"); if(!id)return;
     h.onpointerdown=ev=>{ ev.preventDefault(); ev.stopPropagation(); const v=CP().visuals.find(x=>x.id===id); if(!v)return;
@@ -1486,8 +1538,12 @@ function renderTabs(){ const el=$("pagetabs"); if(!el)return;
   document.body.dataset.tabspos=(typeof DASH!=="undefined"&&DASH&&DASH.tabsPos)||"left";   // posición de pestañas (default izquierda)
   const ts=(DASH&&DASH.tabStyle)||{}; el.dataset.shape=ts.shape||"tab";
   el.style.display=(MODE==='view'&&DASH.pages.length<=1)?"none":"";   // visor con 1 sola página: sin barra de pestañas
-  el.innerHTML=DASH.pages.map((p,i)=>{ const on=i===DASH.active;
-      return `<span class="ptab ${on?'on':''}" style="${tabInline(p,on,ts)}" onclick="switchPage(${i})" ondblclick="renamePage(${i})" title="doble-clic para renombrar">${p.icon?esc(p.icon)+' ':''}${esc(p.name)}${DASH.pages.length>1?` <span class="px" title="eliminar página" onclick="event.stopPropagation();delPage(${i})">✕</span>`:""}</span>`; }).join("")
+  const _pos=document.body.dataset.tabspos, _side=_pos==="left"||_pos==="right"; let _col=false; try{ _col=_side&&localStorage.getItem("bd_tabscol")==="1"; }catch(e){}
+  document.body.dataset.tabscol=_col?"1":"";   // #150 · pestañas laterales plegables (preferencia del navegador)
+  const _short=n=>{ const m=String(n||"").match(/^\s*(\d+)/); return m?m[1]:String(n||"").trim().slice(0,2); };
+  const _colBtn=_side?`<span class="ptab tabcol" onclick="toggleTabsCol()" title="${_col?"mostrar las páginas":"plegar las páginas"}">${(_pos==="left")!==_col?"«":"»"}</span>`:"";
+  el.innerHTML=_colBtn+DASH.pages.map((p,i)=>{ const on=i===DASH.active;
+      return `<span class="ptab ${on?'on':''}" style="${tabInline(p,on,ts)}" onclick="switchPage(${i})" ondblclick="renamePage(${i})" title="${_col?esc(p.name):"doble-clic para renombrar"}"><span class="tn">${p.icon?esc(p.icon):esc(_short(p.name))}</span><span class="tl">${p.icon?esc(p.icon)+' ':''}${esc(p.name)}</span>${DASH.pages.length>1?` <span class="px" title="eliminar página" onclick="event.stopPropagation();delPage(${i})">✕</span>`:""}</span>`; }).join("")
     +`<span class="ptab add" onclick="addPage()" title="nueva página">＋</span>`
     +`<span class="ptab tabcfg" onclick="openPageJSON()" title="{ } Config de esta página (Alt+J)">{ }</span>`+`<span class="ptab tabcfg" onclick="tabsMenu()" title="Posición y estilo de las pestañas">⚙</span>`; }
 function tabInline(p,active,ts){ ts=ts||(DASH&&DASH.tabStyle)||{};
@@ -1496,6 +1552,7 @@ function tabInline(p,active,ts){ ts=ts||(DASH&&DASH.tabStyle)||{};
   let s=""; if(bg)s+="background:"+bg+";"; if(ink)s+="color:"+ink+";";
   if(ts.size)s+="font-size:"+ts.size+"px;"; if(ts.bold!=null)s+="font-weight:"+(ts.bold?700:500)+";"; if(ts.font)s+="font-family:"+ts.font+";";
   return s; }
+window.toggleTabsCol=()=>{ let c=false; try{ c=localStorage.getItem("bd_tabscol")==="1"; localStorage.setItem("bd_tabscol",c?"0":"1"); }catch(e){} renderTabs(); setTimeout(()=>{ for(const id in charts)charts[id].resize(); if(typeof growStage==="function")growStage(); },60); };
 window.setTabsPos=(p)=>{ if(MODE!=='edit')return; if(!["top","bottom","left","right"].includes(p))return; DASH.tabsPos=p; saveDash(); renderPage(); tabsMenu(); };
 window.setTabStyle=(k,v)=>{ if(MODE!=='edit'||typeof DASH==="undefined"||!DASH)return; DASH.tabStyle=DASH.tabStyle||{}; if(v===""||v==null)delete DASH.tabStyle[k]; else DASH.tabStyle[k]=v; saveDash(); renderTabs(); };
 window.setTabProp=(k,v)=>{ if(MODE!=='edit')return; const p=CP(); if(!p)return; if(v===""||v==null)delete p[k]; else p[k]=v; saveDash(); renderTabs(); };
