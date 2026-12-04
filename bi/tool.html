@@ -2624,7 +2624,7 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
     return `<tr${cls?` class="${cls}"`:""}${cfA}>${visCols.map((c,ci)=>{ const cc=cfg[c]||{}; const val=r[c]; const num=isNum(c)&&typeof val==="number"; let style="",inner;
       const aHeat=cc.heat&&stats[c]&&(mark?(cc.totalCond&&!mark.bg):!isT); const aBar=cc.bar&&stats[c]&&(mark?cc.totalCond:!isT);
       if(cc.spark||num){ const R=resolveCell(val,num?fmtOf(c):null,cc,stats[c],{spark:true,heat:aHeat,bar:aBar,totStyle:tis}); style=R.style; inner=R.inner; }
-      else { inner=esc(val); style=tis; }
+      else { inner=esc(val); style=tis; if(v.arrowColor&&typeof val==="string"){ const t=val.trim(); if(/^▲/.test(t))inner=`<span style="color:var(--k-pos,#2F7A34);font-weight:600">${inner}</span>`; else if(/^▼/.test(t))inner=`<span style="color:var(--k-neg,#b4322a);font-weight:600">${inner}</span>`; } }   // #145
       style+=paintAt(PI,rowLabel,c,di+1,ci)+(ci===0?pRowHead(PI,rowLabel):"")+cellLineCss(LX,rowLabel,c)+colSty(c);
       return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("")}</tr>`; }).join("");
   let totals=""; if(v.totals&&!hasRK){ totals=`<tr class="tbl-tot">${visCols.map((c,i)=>{ if(i===0)return `<td>Total</td>`; const cc=cfg[c]||{}; const s=_aggCol(data,c,isNum,cc); return `<td class="num" style="${colSty(c)}">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
@@ -2638,10 +2638,12 @@ window.mxSortRows=(id,by)=>{ const st=MX_STATE[id]=MX_STATE[id]||{}; const c=st.
 window.mxSortCols=(id,by)=>{ const st=MX_STATE[id]=MX_STATE[id]||{}; const c=st.colSort; if(c&&c.by===by){ if(c.dir==="desc")c.dir="asc"; else st.colSort=null; } else st.colSort={by,dir:"desc"}; const v=CP().visuals.find(x=>x.id===id); if(v)renderMatrix(v); };
 window.mxReset=id=>{ const st=MX_STATE[id]=MX_STATE[id]||{}; st.rowSort=null; st.colSort=null; const v=CP().visuals.find(x=>x.id===id); if(v)renderMatrix(v); };
 async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id); if(!rows.length){el.innerHTML=`<div class="hint">sin filas</div>`;return;}
-  let rowvals=[...new Set(rows.map(r=>r.row))]; let colvals=[...new Set(rows.map(r=>r.col))]; if('colOrd'in rows[0]){const om={};rows.forEach(r=>om[r.col]=r.colOrd);colvals.sort((a,b)=>om[a]-om[b]);}
+  let rowvals=[...new Set(rows.map(r=>r.row))]; let colvals=[...new Set(rows.map(r=>r.col))]; const _CO=('colOrd'in rows[0])?'colOrd':('colord'in rows[0])?'colord':null; if(_CO){const om={};rows.forEach(r=>om[r.col]=+r[_CO]);colvals.sort((a,b)=>om[a]-om[b]);}   // #146 · Postgres baja a minúsculas el alias sin comillas (colOrd → colord)
+  const _RO=('rowOrd'in rows[0])?'rowOrd':('roword'in rows[0])?'roword':null; if(_RO){const om={};rows.forEach(r=>om[r.row]=+r[_RO]);rowvals.sort((a,b)=>om[a]-om[b]);}
   const cell={}; rows.forEach(r=>cell[r.row+"||"+r.col]=+r.v||0); const colTot={},rowTot={}; let grand=0; rowvals.forEach(r=>rowTot[r]=0); colvals.forEach(c=>colTot[c]=0); rows.forEach(r=>{rowTot[r.row]+=(+r.v||0);colTot[r.col]+=(+r.v||0);grand+=(+r.v||0);});
   const dataFmt={}, dataArrow={}; rows.forEach(r=>{ if(r.fmt!=null)dataFmt[r.row]=r.fmt; if(r.arrow!=null)dataArrow[r.row]=(r.arrow===true||r.arrow==="true"||r.arrow===1||r.arrow==="1"); });
   const showTot = v.autoTotal!==false;   // total propio; apágalo para tablas con total desde el SQL
+  const totCol = showTot&&v.autoTotal!=="row", totRow = showTot&&v.autoTotal!=="col";   // #144 · Total solo en columna, solo en fila, o ambos
   // totales de display con la regla por eje (rowTot/colTot siguen siendo SUMA para pct/orden)
   const AF0=v.axisFmt||{}, AX0=v.fmtAxis||"off";
   const rowTotD={}, colTotD={};
@@ -2697,9 +2699,9 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
     if(cfEmits(v,"row")&&!isTotRow(rw))return `<td class="${tc.trim()}" style="cursor:pointer;${prh}" title="Filtrar por esta fila" onclick="cfCellClick('${v.id}','row','${cp(rw)}',event)">${esc(rw)}<span class="mx-sort" title="ordenar columnas por esta fila" onclick="event.stopPropagation();mxSortCols('${v.id}','${cp(rw)}')">⇅</span>${arrC(rw)}</td>`;
     return `<td class="${tc.trim()}" style="cursor:pointer;${rsty}${prh}" title="Ordenar columnas por esta fila" onclick="mxSortCols('${v.id}','${cp(rw)}')">${esc(rw)}${arrC(rw)}</td>`; };
   const tdTot=clickable?`<td style="cursor:pointer" title="Ordenar columnas por el total" onclick="mxSortCols('${v.id}','__total__')">Total${arrC("__total__")}</td>`:`<td>Total</td>`;
-  let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${v.totalsFreeze!==false?' totfreeze':''}"${BV.sty}><table class="dt mx${BV.cls}${_cfgTot?' mx-cfgtot':''}${v.freezeCol?' frz1':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(showTot?thTot:"")+`</tr></thead><tbody>`;
-  rowvals.forEach((rw,ri)=>{const _rt=rowType(rw);h+=`<tr${_rt==="tot"?' class="tot"':_rt==="sub"?' class="mx-sub"':''}>${tdRow(rw,ri)}`+colvals.map((c,ci)=>cellHTML(rw,c,ri,ci)).join("")+(showTot?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
-  if(showTot)h+=`<tr class="tot">${tdTot}`+colvals.map(c=>`<td class="num">${colTotD[c]==null?"":fmtCell(colTotD[c],ctFmt(c))}</td>`).join("")+`<td class="num totcol">${fmtCell(grand,v.fmt)}</td></tr>`;
+  let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${v.totalsFreeze!==false?' totfreeze':''}"${BV.sty}><table class="dt mx${BV.cls}${_cfgTot?' mx-cfgtot':''}${v.freezeCol?' frz1':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(totCol?thTot:"")+`</tr></thead><tbody>`;
+  rowvals.forEach((rw,ri)=>{const _rt=rowType(rw);h+=`<tr${_rt==="tot"?' class="tot"':_rt==="sub"?' class="mx-sub"':''}>${tdRow(rw,ri)}`+colvals.map((c,ci)=>cellHTML(rw,c,ri,ci)).join("")+(totCol?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
+  if(totRow)h+=`<tr class="tot">${tdTot}`+colvals.map(c=>{ const m=(AX0==="col"&&AF0[c])||{}; const a=(m.arrow&&colTotD[c]!=null)?resolveCell(colTotD[c],ctFmt(c),{arrow:true},null,{}).inner:(colTotD[c]==null?"":fmtCell(colTotD[c],ctFmt(c))); return `<td class="num">${a}</td>`; }).join("")+(totCol?`<td class="num totcol">${fmtCell(grand,v.fmt)}</td>`:"")+`</tr>`;
   h+=`</tbody></table></div>`; el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+typoCSS(v)+h; }
 
 // Fase 2 · barra de progreso x/N
@@ -3284,6 +3286,7 @@ function fmtTable(v,id){ return `
       <div class="optbox"><label class="fxrow2"><input type="checkbox" id="e_zebra" ${v.zebra?"checked":""}> Filas alternas (zebra)</label>
         <label class="fxrow2"><input type="checkbox" id="e_sticky" ${v.sticky?"checked":""}> Cabecera fija (al hacer scroll)</label>
         <label class="fxrow2"><input type="checkbox" id="e_totals" ${v.totals?"checked":""}> Fila de totales (suma numéricas)</label>
+        <label class="fxrow2"><input type="checkbox" id="e_arrowcol" ${v.arrowColor?"checked":""}> Colorear textos ▲ verde / ▼ rojo</label>
         <label class="fxrow2"><input type="checkbox" id="e_totfreeze" ${v.totalsFreeze!==false?"checked":""}> Totales fijos al hacer scroll</label>
         <label class="fxrow2"><input type="checkbox" id="e_sortable" ${v.sortable!==false?"checked":""}> Ordenar al hacer clic en la cabecera</label>
         <label class="fxrow2"><input type="checkbox" id="e_freezecol" ${v.freezeCol?"checked":""}> Fijar la 1ª columna (scroll lateral)</label></div>
@@ -3332,7 +3335,7 @@ function fmtMatrix(v){ const grp=groupCtrl(v); const hbCells=grp?"":`<div><label
         <div class="row" id="e_autoh_mm" style="${v.autoHeight?'':'display:none'}"><div><label>Alto m&iacute;n (px)</label><input id="e_minh" type="text" value="${v.minH||120}"></div><div><label>Alto m&aacute;x (px, vac&iacute;o = sin tope)</label><input id="e_maxh" type="text" value="${v.maxH||''}"></div></div></div>
     </div>
     <div class="sec collapsed"><div class="sech">Totales</div>
-      <div class="optbox"><label class="fxrow2"><input type="checkbox" id="e_autototal" ${v.autoTotal!==false?"checked":""}> A&ntilde;adir Total propio. Desact&iacute;valo si el Total viene del SQL.</label></div>
+      <div class="optbox"><label>Total propio</label><select id="e_autototal"><option value="both" ${v.autoTotal!==false&&v.autoTotal!=="col"&&v.autoTotal!=="row"?"selected":""}>Fila y columna Total</option><option value="col" ${v.autoTotal==="col"?"selected":""}>Solo columna Total (total de cada fila)</option><option value="row" ${v.autoTotal==="row"?"selected":""}>Solo fila Total (total de cada columna)</option><option value="off" ${v.autoTotal===false?"selected":""}>Sin total (o viene del SQL)</option></select></div>
       <div style="margin-top:8px"><label>Filas totales</label>
         <div id="totgrid_rows" data-ready="${((MX_STATE[v.id]||{}).rowLabels||[]).length?"1":"0"}">${totMkGrid("rows",v)}</div>
         <button type="button" class="sm" style="margin-top:4px" onclick="totAddMk('rows')">+ otra fila</button></div>
@@ -3401,7 +3404,7 @@ function readGraphic(v){ if($("e_color"))v.color=$("e_color").value; const _fb=$
   if($("e_echarts")){ const t=$("e_echarts").value.trim(); if(!t)delete v.echartsOption; else{ try{ v.echartsOption=JSON.parse(t); }catch(e){ if(!LIVE)alert("ECharts avanzado: JSON inválido, se mantiene el anterior.\n"+e.message); } } }
   if(document.querySelector(".fxlist"))readFx(v); }
 function readTable(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=readFmtComposer(_fb,true); else if($("e_fmt"))v.fmt=$("e_fmt").value; if($("e_sql")&&!LIVE)commitSQLText(v,$("e_sql").value);
-  if($("e_zebra"))v.zebra=$("e_zebra").checked; if($("e_sticky"))v.sticky=$("e_sticky").checked; if($("e_totals"))v.totals=$("e_totals").checked; if($("e_totfreeze"))v.totalsFreeze=$("e_totfreeze").checked; if($("e_sortable"))v.sortable=$("e_sortable").checked; if($("e_autoh")){v.autoHeight=$("e_autoh").checked;var _mn=parseInt(($("e_minh")||{}).value),_mx=parseInt(($("e_maxh")||{}).value);v.minH=isNaN(_mn)?undefined:_mn;v.maxH=isNaN(_mx)?undefined:_mx;}
+  if($("e_zebra"))v.zebra=$("e_zebra").checked; if($("e_sticky"))v.sticky=$("e_sticky").checked; if($("e_totals"))v.totals=$("e_totals").checked; if($("e_arrowcol"))v.arrowColor=$("e_arrowcol").checked; if($("e_totfreeze"))v.totalsFreeze=$("e_totfreeze").checked; if($("e_sortable"))v.sortable=$("e_sortable").checked; if($("e_autoh")){v.autoHeight=$("e_autoh").checked;var _mn=parseInt(($("e_minh")||{}).value),_mx=parseInt(($("e_maxh")||{}).value);v.minH=isNaN(_mn)?undefined:_mn;v.maxH=isNaN(_mx)?undefined:_mx;}
   if($("e_pagesize"))v.pageSize=Math.max(0,parseInt($("e_pagesize").value)||0);
   if($("e_freezecol"))v.freezeCol=$("e_freezecol").checked||undefined; if($("e_fontfamily"))v.fontFamily=$("e_fontfamily").value||undefined;
   readTypo(v);
@@ -3444,7 +3447,7 @@ function readTable(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=r
 function readMatrix(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=readFmtComposer(_fb,true); else if($("e_fmt"))v.fmt=$("e_fmt").value; if($("e_sql")&&!LIVE)commitSQLText(v,$("e_sql").value);
   if($("e_mpct"))v.pct=$("e_mpct").value; if($("e_heat")){ const hv=$("e_heat").value; v.heat = hv==="__c" ? (($("e_heatc")&&$("e_heatc").value)||undefined) : (hv||undefined); } if($("e_mbar"))v.bar=$("e_mbar").value==="1"; if($("e_sortrows"))v.sortRows=$("e_sortrows").value;
   if($("e_zebra"))v.zebra=$("e_zebra").checked; if($("e_sticky"))v.sticky=$("e_sticky").checked; if($("e_totfreeze"))v.totalsFreeze=$("e_totfreeze").checked; if($("e_autoh")){v.autoHeight=$("e_autoh").checked;var _mn=parseInt(($("e_minh")||{}).value),_mx=parseInt(($("e_maxh")||{}).value);v.minH=isNaN(_mn)?undefined:_mn;v.maxH=isNaN(_mx)?undefined:_mx;}
-  if($("e_autototal"))v.autoTotal=$("e_autototal").checked;
+  if($("e_autototal")){ const t=$("e_autototal").value; v.autoTotal=t==="off"?false:t==="both"?true:t; }
   if($("e_freezecol"))v.freezeCol=$("e_freezecol").checked||undefined; if($("e_fontfamily"))v.fontFamily=$("e_fontfamily").value||undefined; readTypo(v);
   if($("e_fmtaxis")){ const ax=$("e_fmtaxis").value; v.fmtAxis=(ax==="off")?undefined:ax;
     if(v.fmtAxis){ const af={}; document.querySelectorAll("#axgrid .axrow").forEach(r=>{ const name=r.getAttribute("data-ax"); if(name==null)return; const o={}; const sp=readFmtComposer(r); if(sp)o.fmt=sp; const h=readHeatVal(r,"ax-heat"); if(h)o.heat=h; if(r.querySelector(".ax-bar")?.checked)o.bar=true; if(r.querySelector(".ax-arrow")?.checked)o.arrow=true; const ag=r.querySelector(".ax-agg")?.value; if(ag)o.agg=ag; if(ag==="wavg"){ const nn=r.querySelector(".ax-num")?.value.trim(); const dd=r.querySelector(".ax-den")?.value.trim(); if(nn)o.num=nn; if(dd)o.den=dd; } if(Object.keys(o).length)af[name]=o; }); if(Object.keys(af).length)v.axisFmt=af; else delete v.axisFmt; }
