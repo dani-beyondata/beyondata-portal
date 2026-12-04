@@ -36,7 +36,9 @@ const Rooms = (() => {
       .select('property_id').eq('id', propertyId).single();
     const { data, error } = await sb.from('rooms')
       .insert({ ...fields, company_id: companyId, property_uuid: propertyId,
-                property_id: prop?.property_id || null, status: 'active' })
+                property_id: prop?.property_id || null, status: 'active',
+                // #152 · el espacio sintético 'UNASSIGNED - <categoría>' nace marcado: cuenta como noche, nunca como inventario
+                ...(/^\s*UNASSIGNED/i.test(fields.raw_value || '') ? { is_unassigned: true } : {}) })
       .select().single();
     return { data, error };
   }

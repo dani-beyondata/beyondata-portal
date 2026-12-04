@@ -6225,7 +6225,7 @@
 
     // El estado de la habitacion se elige EXPLICITAMENTE en el editor:
     //   - alias_of con valor -> ALIAS de esa habitacion (hereda categoria,
-    //     0 camas, status alias). Sus ventas se mapean sobre la fisica.
+    //     las camas de la física, status alias; nunca cuenta en capacidad). Sus ventas se mapean sobre la fisica.
     //   - is_unassigned -> noche sin espacio asignado (cuenta en ocupacion,
     //     no en inventario).
     //   - ninguno -> habitacion normal.
@@ -6235,7 +6235,7 @@
     UI.setLoading('btn-update-room', true, 'Save changes');
 
     const roomFields = asAlias
-      ? { display_name, category_id: aliasPhys?.category_id || category_id, beds_per_room: 0, status: 'alias',
+      ? { display_name, category_id: aliasPhys?.category_id || category_id, beds_per_room: aliasPhys?.beds_per_room || beds_per_room, status: 'alias',   // #152 · el alias hereda las camas (sus noches cuentan bednights); la capacidad nunca cuenta alias
           is_unassigned: false,
           ...(window._roomsHasAliasCol !== false ? { alias_of: alias_of } : {}) }
       : { display_name, category_id, beds_per_room, is_unassigned, status: 'active',
@@ -6297,7 +6297,7 @@
     UI.setLoading('btn-save-room', true, 'Save');
     const { error } = await Rooms.create(currentCompany.id, propertyId, { raw_value, display_name, category_id, beds_per_room });
     if (!error && asAlias) {
-      const aliasUpd = { status: 'alias' };
+      const aliasUpd = { status: 'alias', beds_per_room: clashRow.beds_per_room || beds_per_room };   // #152 · hereda camas de la física
       if (window._roomsHasAliasCol !== false) aliasUpd.alias_of = clashRow.id;
       await sb.from('rooms').update(aliasUpd)
         .eq('company_id', currentCompany.id).eq('property_uuid', propertyId).eq('raw_value', raw_value);

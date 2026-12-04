@@ -88,7 +88,8 @@ const RcalTools = (() => {
     const propertyId = el('rcal-property')?.value;
     if (!propertyId) return;
     const { data } = await Rooms.getByProperty(currentCompany.id, propertyId);
-    roomsCache = (data || []).filter(r => r.status === 'active');
+    roomsCache = (data || []).filter(r => r.status === 'active' && !r.alias_of && r.is_unassigned !== true &&
+      !/^\s*UNASSIGNED/i.test(r.raw_value || ''));   // #152 · sin capacidad para alias ni espacios sin asignar
     // category chips
     const cats = new Map();
     roomsCache.forEach(r => {
@@ -195,11 +196,11 @@ const RcalTools = (() => {
     // room's beds_per_room; the calendar itself is room x day x status.
     // Alias and soft-deleted rooms never contribute (not in the map).
     const { data: masterRooms } = await sb.from('rooms')
-      .select('id,beds_per_room')
+      .select('id,beds_per_room,is_unassigned')
       .eq('company_id', currentCompany.id)
       .eq('status', 'active').is('alias_of', null);
     const bedsMap = {};
-    (masterRooms || []).forEach(r => { bedsMap[r.id] = r.beds_per_room || 0; });
+    (masterRooms || []).filter(r => r.is_unassigned !== true).forEach(r => { bedsMap[r.id] = r.beds_per_room || 0; });
 
     const PAGE = 1000; let fromIdx = 0; let all = [];
     for (;;) {
