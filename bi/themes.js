@@ -135,6 +135,18 @@
            selBorderC:"#E3000F", fsize:12, weight:500, padX:7, padY:3, gap:2, layout:"line", align:"flex-start", hideTitle:false },
     slTitle:{ pos:"left", size:10, weight:700, color:"#000000" }, barGapCat:"45%", legendIcon:"rect", mapColor:"#000000" });
 
+
+  // ── The Central House · Mint — the client's own brand: black + mint, warm light paper, rounded and friendly ──
+  const TCH_FONT="'Poppins','Montserrat','Segoe UI',system-ui,Arial,sans-serif";
+  const TCH_VISUAL=recipe({ font:TCH_FONT, grid:"#E9ECE6", mut:"#6E716B", title:"#111111", titleSize:14, sliceGap:2,
+    card:{ bg:"#FFFFFF", border:1, borderColor:"#E3E6E0", radius:18, shadow:"none", opacity:1 },
+    kpiBox:{ bg:"#FFFFFF", border:1, borderColor:"#E3E6E0", radius:18, shadow:"none", opacity:1 },
+    head:{ bg:"#111111", color:"#00F3A3", line:0 },
+    total:{ bg:"#E3FAF1", fg:"#111111", bold:true, border:{ width:"thin", style:"solid", color:"#111111" } },
+    chip:{ shape:"pill", radius:20, bg:"#FFFFFF", fg:"#111111", border:1, borderC:"#D9DCD5", shadow:false, selBg:"#111111", selFg:"#00F3A3",
+           selBorderC:"#111111", fsize:12, weight:600, padX:9, padY:4, gap:4, layout:"line", align:"flex-start", hideTitle:false },
+    slTitle:{ pos:"left", size:10, weight:800, color:"#111111" }, legendInk:"#3A3D38", barGapCat:"30%", legendIcon:"circle", mapColor:"#00B884" });
+
   const THEMES = {
     // ── DEFAULT · Azul BeyonData (valores actuales → cero cambio visual) ──
     "azul-beyondata": { name:"Azul BeyonData", dark:false, tokens:{
@@ -384,6 +396,34 @@
     visual: SWISS_VISUAL,
     chrome: { tabsPos:"top", tabStyle:{ shape:"square", bg:"transparent", ink:"#9A9A9A", selBg:"#FFFFFF", selInk:"#000000", size:13, bold:true, font:SW_SANS } },
     page:   { canvas:{ bg:{ type:"color", color:"#FFFFFF", opacity:1 }, grid:{ show:false, size:20, color:"rgba(0,0,0,.04)" } } }
+    },
+    // ── The Central House · Mint — black anchors (top bar, masthead band, sticker headings, table heads), mint only where it lights something up ──
+    "tch": { name:"The Central House · Mint", dark:false, tokens:{
+      "--k-bg":"#FFFFFF","--k-ink":"#111111","--k-mut":"#6E716B","--k-border":"#E3E6E0","--k-panel":"#FFFFFF","--k-rule":"#111111",
+      "--k-track":"#EEF0EB","--k-radius":"18px","--k-font":TCH_FONT,
+      "--k-good":"#00A86B","--k-good-soft":"#E3FAF1","--k-warn":"#F2B705","--k-warn-soft":"#FDF5D8","--k-bad":"#E4572E","--k-bad-soft":"#FCE7E1",
+      "--k-accent":"#00B884","--k-accent-soft":"#E3FAF1","--k-brand":"#00F3A3","--k-brand-dark":"#111111",
+      "--k-series-1":"#111111","--k-series-2":"#00D492","--k-series-3":"#0B7A5A","--k-series-4":"#F2C94C",
+      "--k-series-5":"#E4572E","--k-series-6":"#8EC5E8","--k-series-7":"#D9B48F","--k-series-8":"#A3A6A0",
+      "--k-heat-from":"#EEFBF5","--k-heat-to":"#00996B","--k-heat-mid":"#00F3A3","--k-cmp":"#D5D8D2","--k-pos":"#00A86B","--k-neg":"#E4572E",
+      "--k-axis-line":"#C9CCC5","--k-axis-grid":"#EEF0EB","--k-axis-label":"#6E716B",
+      "--k-grid":"#E9ECE6","--k-zebra":"#F8F9F6","--k-head-bg":"#111111","--k-head-ink":"#00F3A3","--k-total-bg":"#E3FAF1","--k-total-ink":"#111111",
+      "--k-chip-bg":"#FFFFFF","--k-chip-ink":"#111111","--k-chip-border":"#D9DCD5","--k-chip-sel-bg":"#111111","--k-chip-sel-ink":"#00F3A3",
+      "--k-topbar-bg":"#111111","--k-topbar-ink":"#FFFFFF","--k-canvas-bg":"#F4F5F1","--k-editor-bg":"#FFFFFF","--k-teal":"#00B884",
+      // masthead = black rounded band with the TCH logo, section name in mint
+      "--k-display-font":TCH_FONT,"--k-mast-bg":"#111111","--k-mast-pad":"14px 22px","--k-mast-r":"18px","--k-mast-align":"center","--k-mast-rule":"none",
+      "--k-mast-logo-display":"inline-block","--k-mast-name-display":"none","--k-mast-ink":"#FFFFFF","--k-mast-sub":"#00F3A3","--k-mast-brand":"#00F3A3",
+      "--k-mast-size":"24px","--k-mast-weight":"800","--k-mast-sub-weight":"700","--k-mast-track":"-.01em",
+      // section headings = black "sticker" pills with a mint dot and mint caps
+      "--k-kick-display":"inline-flex","--k-kick-w":"fit-content","--k-kick-bg":"#111111","--k-kick-r":"999px","--k-kick-pad":"7px 16px 7px 12px","--k-kick-rule":"none",
+      "--k-kick-color":"#00F3A3","--k-kick-sub":"#C9CCC5","--k-kick-case":"uppercase","--k-kick-track":".08em","--k-kick-size":"12px","--k-kick-weight":"800",
+      "--k-kick-bar":"#00F3A3","--k-kick-bar-w":"8px","--k-kick-bar-h":"8px","--k-kick-bar-r":"50%","--k-kick-gap":"9px",
+      "--k-sec-color":"#111111","--k-sec-bar":"#00D492",
+      "--k-title-font":TCH_FONT,"--k-title-weight":"700"
+    },
+    visual: TCH_VISUAL,
+    chrome: { tabsPos:"top", tabStyle:{ shape:"pill", bg:"transparent", ink:"#B8BBB4", selBg:"#00F3A3", selInk:"#111111", size:13, bold:true, font:TCH_FONT } },
+    page:   { canvas:{ bg:{ type:"color", color:"#F4F5F1", opacity:1 }, grid:{ show:false, size:20, color:"rgba(0,0,0,.04)" } } }
     }
   };
 
