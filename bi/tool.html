@@ -2571,7 +2571,7 @@ function renderTableHier(v,rows,cols,cfg,st,el,isNum,fmtOf,levels){
   const head=`<tr><th>${esc(levels.join(" / "))}</th>${valueCols.map(c=>`<th class="${isNum(c)?'num':''}" ${v.sortable!==false?`onclick="tblSort('${v.id}','${escA(c)}')" style="cursor:pointer"`:""}>${esc(c)}${st.sortCol===c?(st.sortDir==="asc"?" ▲":" ▼"):""}</th>`).join("")}</tr>`;
   let totals=""; if(v.totals){ totals=`<tr class="tbl-tot"><td>Total</td>${valueCols.map(c=>{ const s=_subtot(rows,c,isNum,cfg[c]||{}); return `<td class="num">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
   const bar=hierBar(v,st,leafLabel);
-  el.innerHTML=tableFxCSS(v.id,buildFx(v))+bar+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}"><table class="dt"${totVars(v)}><thead>${head}</thead><tbody>${out.join("")}${totals}</tbody></table></div>`;
+  el.innerHTML=tableFxCSS(v.id,buildFx(v))+bar+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${(v.totals&&v.totalsFreeze!==false)?' totfreeze':''}"><table class="dt"${totVars(v)}><thead>${head}</thead><tbody>${out.join("")}${totals}</tbody></table></div>`;
 }
 function hierBar(v,st,leafLabel){ const leaf=!!st.leafOnly;
   const t=`<button class="sm" style="${leaf?'background:var(--teal);color:#fff;border-color:var(--teal)':''}" onclick="tblLeafOnly('${v.id}')" title="Ver solo el nivel más profundo (${esc(leafLabel)})">${leaf?'▣':'▢'} Solo ${esc(leafLabel)}</button>`;
