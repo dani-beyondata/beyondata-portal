@@ -3941,11 +3941,17 @@ async function boot(){
   window.addEventListener("resize",()=>{for(const id in charts)charts[id].resize();});
   try{ const dw=localStorage.getItem("drawer_w"); if(dw)$("drawer").style.width=dw; const ew=localStorage.getItem("explorer_w"); if(ew)$("explorer").style.width=ew; }catch(e){}
   makeResizer("d_resize","drawer","right"); makeResizer("exp_resize","explorer","left");
+  // #139 Alt+J = { } Config página. Fase de captura (antes que otros manejadores) y también en el documento PADRE:
+  // en el portal la tool vive dentro de un iframe, y si el foco está fuera del iframe la tecla nunca llegaría aquí.
+  const _pageJsonKey=e=>{ if(!(e.altKey&&!e.ctrlKey&&!e.metaKey&&(e.code==="KeyJ"||String(e.key||"").toLowerCase()==="j")))return;
+    const t=e.target; if(t&&(t.isContentEditable||/^(INPUT|TEXTAREA)$/.test(t.tagName)))return; if(typeof MODE!=="undefined"&&MODE!=="edit")return;
+    e.preventDefault(); e.stopPropagation(); try{ window.focus(); }catch(_){} openPageJSON(); };
+  window.addEventListener("keydown",_pageJsonKey,true);
+  try{ if(window.parent&&window.parent!==window&&window.parent.document) window.parent.document.addEventListener("keydown",_pageJsonKey,true); }catch(_){}   // padre de otro origen: no se puede, sin error
   document.addEventListener("keydown",e=>{ const t=e.target; if(t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))return; if(MODE!=='edit')return; const k=e.key.toLowerCase();
     if((e.ctrlKey||e.metaKey)&&k==="z"&&!e.shiftKey){ e.preventDefault(); undo(); }
     else if((e.ctrlKey||e.metaKey)&&(k==="y"||(k==="z"&&e.shiftKey))){ e.preventDefault(); redo(); }
     else if((e.ctrlKey||e.metaKey)&&k==="a"){ e.preventDefault(); selAll(); }
-    else if(e.altKey&&!e.ctrlKey&&!e.metaKey&&(k==="j"||e.code==="KeyJ")){ e.preventDefault(); openPageJSON(); }   // #139 Alt+J = { } Config página
     else if(k==="escape"){ selClear(); }
     else if(SEL.size&&k.indexOf("arrow")===0){ e.preventDefault(); const s=e.shiftKey?10:1; selNudge(k==="arrowleft"?-s:k==="arrowright"?s:0, k==="arrowup"?-s:k==="arrowdown"?s:0); } });
   // El tool aparece YA; los visuales se rellenan por su cuenta (cada uno con su carga/error).
