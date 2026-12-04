@@ -1224,7 +1224,7 @@ function renderMetricGroup(v){ const el=$("body_"+v.id); if(!el)return; const ch
   const body=(v.disp==="list")
     ? `<div class="mglist">`+chips.map(c=>`<div class="mgrow${c.id===sel?' on':''}" onclick="pickMetric('${v.id}','${esc(c.id)}')">${esc(c.label)}</div>`).join("")+`</div>`
     : `<div class="pills">`+chips.map(c=>`<span class="pill ${c.id===sel?'on':''}" onclick="pickMetric('${v.id}','${esc(c.id)}')">${chipImg(c)}${esc(c.label)}</span>`).join("")+`</div>`;
-  el.innerHTML=chipFmtCSS(v)+`<div class="slcard${chipClass(v)}"><div class="sl-l">◧ ${esc(v.label||'Métrica')}</div>${body}</div>`; }
+  el.innerHTML=chipFmtCSS(v)+`<div class="slcard${chipClass(v)}">${v.hideLabel?"":`<div class="sl-l">◧ ${esc(v.label||'Métrica')}</div>`}${body}</div>`; }   // #147 hideLabel
 window.pickMetric=(gid,cid)=>{ const g=CP().visuals.find(x=>x.id===gid); if(!g)return; g.selected=cid; saveDash(); renderMetricGroup(g);
   const chip=(g.chips||[]).find(c=>c.id===cid); const fmt=chip&&chip.fmt;   // Opción 1: el chip arrastra su formato
   const tg=new Set(g.targets||[]); for(const tv of CP().visuals){ if(tg.has(tv.id)||tv.group===gid){ if(fmt)tv.fmt=fmt; renderVisual(tv); } } };
@@ -1269,16 +1269,16 @@ function renderResultFilter(v){ const el=$("body_"+v.id); if(!el)return; const o
   if(showAll)body+=item("Todos",sel.size===0,`rfAll('${v.id}')`);
   body+=opts.map(o=>item(esc(o.label||o.value),sel.has(o.value),single?`rfPick('${v.id}','${esc(String(o.value))}')`:`rfTog('${v.id}','${esc(String(o.value))}')`,chipImg(o))).join("");
   body+=`</div>`;
-  el.innerHTML=chipFmtCSS(v)+`<div class="slcard${chipClass(v)}"><div class="sl-l">▭ ${esc(v.label||'Ver')}</div>${body}</div>`; }
+  el.innerHTML=chipFmtCSS(v)+`<div class="slcard${chipClass(v)}">${v.hideLabel?"":`<div class="sl-l">▭ ${esc(v.label||'Ver')}</div>`}${body}</div>`; }   // #147 hideLabel
 window.rfTog=(id,val)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; const s=new Set(v.selected||[]); s.has(val)?s.delete(val):s.add(val); v.selected=[...s]; saveDash(); renderResultFilter(v); rfRerender(v); };
 window.rfPick=(id,val)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; v.selected=[val]; saveDash(); renderResultFilter(v); rfRerender(v); };
 window.rfAll=id=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; v.selected=[]; saveDash(); renderResultFilter(v); rfRerender(v); };
 function fmtResultFilter(v){ const opts=v.options||[];
-  return `<div class="row"><div><label>Etiqueta</label><input id="e_rflabel" type="text" value="${esc(v.label||'Ver')}"></div><div><label>Mostrar como</label><select id="e_rfdisp"><option value="chips" ${v.disp!=="list"?"selected":""}>Chips</option><option value="list" ${v.disp==="list"?"selected":""}>Listado</option></select></div></div>
+  return `<div class="row"><div><label>Etiqueta</label><input id="e_rflabel" type="text" value="${esc(v.label||'Ver')}"><label class="fxrow2" style="margin-top:4px"><input type="checkbox" id="e_hidelbl" ${v.hideLabel?"checked":""}> Ocultar etiqueta</label></div><div><label>Mostrar como</label><select id="e_rfdisp"><option value="chips" ${v.disp!=="list"?"selected":""}>Chips</option><option value="list" ${v.disp==="list"?"selected":""}>Listado</option></select></div></div>
   <div class="row"><div><label>Selección</label><select id="e_rfmode"><option value="multi" ${v.mode!=="single"?"selected":""}>Múltiple</option><option value="single" ${v.mode==="single"?"selected":""}>Única</option></select></div><div><label>Mostrar «Todos»</label><select id="e_rfall"><option value="1" ${v.showAll!==false?"selected":""}>sí</option><option value="0" ${v.showAll===false?"selected":""}>no</option></select></div></div>
   <div style="margin-top:8px"><label>Opciones (un valor por línea · multi-select)</label><textarea id="e_rfopts" style="min-height:96px;width:100%">${esc(opts.map(o=>(o.label&&o.label!==o.value)?`${o.value} | ${o.label}`:o.value).join("\n"))}</textarea>
   <div class="hint">Cada línea = un valor para <code>WHERE columna IN (…)</code>. Opcional <code>valor | etiqueta</code>. En cada gráfico asociado eliges qué <b>columna del resultado</b> filtra (editor del gráfico → “Filtros de resultado”). Selección vacía = se muestran todas.</div></div>${chipFmtEditorHTML(v)}`; }
-function readResultFilter(v){ if($("e_rflabel"))v.label=$("e_rflabel").value; if($("e_rfdisp"))v.disp=$("e_rfdisp").value;
+function readResultFilter(v){ if($("e_rflabel"))v.label=$("e_rflabel").value; if($("e_hidelbl"))v.hideLabel=$("e_hidelbl").checked; if($("e_rfdisp"))v.disp=$("e_rfdisp").value;
   if($("e_rfmode"))v.mode=$("e_rfmode").value; if($("e_rfall"))v.showAll=$("e_rfall").value==="1";
   if($("e_rfopts"))v.options=$("e_rfopts").value.split("\n").map(s=>s.trim()).filter(Boolean).map(l=>{ const p=l.split("|").map(x=>x.trim()); return {value:p[0],label:p[1]||p[0]}; });
   if(!Array.isArray(v.selected))v.selected=[];
@@ -2597,7 +2597,8 @@ function renderHierLeafOnly(v,rows,cfg,st,el,isNum,fmtOf,leafLabel,valueCols){
   el.innerHTML=tableFxCSS(v.id,buildFx(v))+hierBar(v,st,leafLabel)+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}"><table class="dt"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>`;
 }
 async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id); if(!rows.length){el.innerHTML=`<div class="hint">sin filas</div>`;return;}
-  const allCols=Object.keys(rows[0]); const hasRK=allCols.includes("_rowkind"); const cols=allCols.filter(c=>c!=="_rowkind"); COLORDER[v.id]=cols; const isNum=c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number");
+  let allCols=Object.keys(rows[0]); if(Array.isArray(v.colOrder)&&v.colOrder.length){ const ix=c=>{const i=v.colOrder.indexOf(c);return i<0?1e6:i;}; allCols=allCols.map((c,i)=>[c,i]).sort((a,b)=>(ix(a[0])-ix(b[0]))||(a[1]-b[1])).map(x=>x[0]); }   // #148 · orden de columnas (jsonb lo reordena)
+  const hasRK=allCols.includes("_rowkind"); const cols=allCols.filter(c=>c!=="_rowkind"); COLORDER[v.id]=cols; const isNum=c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number");
   const cfg=v.cols||{}; const st=TBL_STATE[v.id]=TBL_STATE[v.id]||{};
   const visCols=cols.filter((c,i)=>i===0||!(cfg[c]&&cfg[c].hidden));   // #109 · ocultar columnas (nunca la 1ª etiqueta)
   const colSty=c=>{ const cc=cfg[c]||{}; let s=""; if(cc.align)s+="text-align:"+cc.align+";"; if(cc.fontSize)s+="font-size:"+(+cc.fontSize)+"px;"; if(cc.font)s+="font-family:"+cc.font+";"; return s; };   // #108/#109 · tipografía y alineación por columna
@@ -3488,7 +3489,7 @@ function mgChipRowHTML(c){ c=c||{}; return `<div class="mgchip-row" data-id="${e
     <button class="sm" title="Quitar métrica" onclick="this.closest('.mgchip-row').remove()">✕</button></div>`; }
 window.mgAddChip=()=>{ const c=$("mgchiprows"); if(!c)return; c.insertAdjacentHTML("beforeend",mgChipRowHTML({})); };
 function fmtMetricGroup(v){ const chips=v.chips||[]; const targetable=CP().visuals.filter(x=>VIS[x.type]&&VIS[x.type].needsRows);
-  return `<div class="row"><div><label>Etiqueta del grupo</label><input id="e_mglabel" type="text" value="${esc(v.label||'Métrica')}"></div><div><label>Mostrar como</label><select id="e_mgdisp"><option value="chips" ${v.disp!=="list"?"selected":""}>Chips</option><option value="list" ${v.disp==="list"?"selected":""}>Listado</option></select></div></div>
+  return `<div class="row"><div><label>Etiqueta del grupo</label><input id="e_mglabel" type="text" value="${esc(v.label||'Métrica')}"><label class="fxrow2" style="margin-top:4px"><input type="checkbox" id="e_hidelbl" ${v.hideLabel?"checked":""}> Ocultar etiqueta</label></div><div><label>Mostrar como</label><select id="e_mgdisp"><option value="chips" ${v.disp!=="list"?"selected":""}>Chips</option><option value="list" ${v.disp==="list"?"selected":""}>Listado</option></select></div></div>
   <div style="margin-top:8px"><label>Métricas · nombre → formato del número</label>
     <div id="mgchiprows">${(chips.length?chips:[{}]).map(mgChipRowHTML).join("")}</div>
     <button class="sm" onclick="mgAddChip()">＋ añadir métrica</button>
@@ -3496,7 +3497,7 @@ function fmtMetricGroup(v){ const chips=v.chips||[]; const targetable=CP().visua
   <div style="margin-top:8px"><label>Gráficos asociados</label>
     <div class="optbox">${targetable.length?targetable.map(x=>`<label class="fxrow2"><input type="checkbox" class="e_mgtgt" value="${x.id}" ${(v.targets||[]).includes(x.id)?"checked":""}> ${esc(x.title||x.id)} <span class="hint" style="font-weight:400">(${x.type})</span></label>`).join(""):`<div class="hint">No hay gráficos en esta página todavía.</div>`}</div>
     <div class="hint">Al cambiar de chip, estos gráficos recargan su SQL. También puedes asociarlos desde el editor de cada gráfico.</div></div>${chipFmtEditorHTML(v)}`; }
-function readMetricGroup(v){ if($("e_mglabel"))v.label=$("e_mglabel").value; if($("e_mgdisp"))v.disp=$("e_mgdisp").value;
+function readMetricGroup(v){ if($("e_mglabel"))v.label=$("e_mglabel").value; if($("e_hidelbl"))v.hideLabel=$("e_hidelbl").checked; if($("e_mgdisp"))v.disp=$("e_mgdisp").value;
   const rows=document.querySelectorAll("#mgchiprows .mgchip-row");
   if(rows.length){ const prev=v.chips||[]; const used={};
     v.chips=[...rows].map(r=>{ const lab=(r.querySelector(".mgc-label")?.value||"").trim(); if(!lab)return null; const fmt=(r.querySelector(".mgc-fmt")?.value||"").trim();
