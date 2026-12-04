@@ -59,23 +59,24 @@
 
   // ── BeyonData · Warm and New Yorker · Editorial: same recipe shape, different skin ──
   function recipe(o){   // o = per-theme choices; returns visual defaults per type
-    const tbl={ zebra:false, sticky:true, totalsFreeze:true, fontFamily:o.font,
+    const tbl={ zebra:!!o.zebra, sticky:true, totalsFreeze:true, fontFamily:o.font,
       borders:{ h:true, v:false, outer:false, color:o.grid, width:"thin", style:"solid" },
       fx:{ tHead:{ on:true, json:JSON.stringify({ head:o.head }) }, tPad:{ on:true, json:'{"padY":5,"padX":8}' } } };
     const axes={ axisColor:o.mut, axisFontSize:11, legendPos:"top", gridStyle:"solid", gridColor:o.grid };
-    const pie={ palette:"multi", colors:TOK_SERIES, sliceGap:o.sliceGap, sliceRound:0, pieSort:"desc", pieOuter:"72%", pieLabel:"pct",
+    const pie={ echartsOption:{ legend:{ textStyle:{ color:o.legendInk||o.mut } } }, palette:"multi", colors:TOK_SERIES, sliceGap:o.sliceGap, sliceRound:0, pieSort:"desc", pieOuter:"72%", pieLabel:"pct",
       pieLabelPos:"outside", pieLabelSize:11, pieLabelColor:o.mut, legendPos:"right", sliceLabels:true };
     const chips={ box:EC_NOBOX, chipFmt:o.chip, themeOv:{ "--surface":"transparent", "--border":"transparent", "--muted":o.mut } };
     return {
       "*": { box:o.card, titleColor:o.title, titleSize:o.titleSize, titleAlign:"left" },
       text:{ box:EC_NOBOX }, html:{ box:EC_NOBOX }, button:{ box:null }, pagenav:{ box:null },
-      kpi: Object.assign({ box:o.kpiBox, themeOv:{ "--k-bg":"transparent", "--k-border":"transparent" } }, o.kpiFlat?{ slotMap:{ r2bg:"r1bg", r3bg:"r1bg", r2bar:"r1bar", r3bar:"r1bar" } }:{}),
+      kpi: Object.assign({ box:o.kpiBox, themeOv:{ "--k-bg":"transparent", "--k-border":"transparent" } }, o.kpiFlat?{ slotMap:{ r2bg:"r1bg", r3bg:"r1bg", r2bar:"r1bar", r3bar:"r1bar" } }:{},
+                         o.kpiPreset?{ preset:o.kpiPreset, slotMap:o.kpiSlotMap||{} }:{}),   // a theme can switch the KPI layout
       slicer: Object.assign({}, chips, { slTitleFmt:o.slTitle }),
       resultfilter: Object.assign({}, chips, { chipFmt:Object.assign({}, o.chip, { fsize:o.chip.fsize-0.5, padX:Math.max(6,o.chip.padX-2) }) }),
       metricgroup:  Object.assign({}, chips, { chipFmt:Object.assign({}, o.chip, { fsize:o.chip.fsize-0.5, padX:Math.max(6,o.chip.padX-2) }) }),
       matrix: Object.assign({}, tbl, { typo:{ head:{ size:11 }, value:{ size:12 }, total:{ size:12 } } }),
       table:  Object.assign({}, tbl, { typo:{ head:{ size:11 }, value:{ size:12.5 }, total:{ size:12.5 } }, totStyle:{ total:o.total } }),
-      bar: Object.assign({}, axes, { barCategoryGap:o.barGapCat, echartsOption:{ series:[{ barGap:"6%" }], legend:{ icon:o.legendIcon, itemWidth:10, itemHeight:10 } } }),
+      bar: Object.assign({}, axes, { barCategoryGap:o.barGapCat, echartsOption:{ series:[{ barGap:"6%" }], legend:{ icon:o.legendIcon, itemWidth:10, itemHeight:10, textStyle:{ color:o.legendInk||o.mut } } } }),
       line:axes, area:axes, combo:axes, pie:pie, donut:Object.assign({}, pie, { pieInner:"58%" }),
       map: { colorScale:o.mapColor, vmType:"continuous", echartsOption:{ visualMap:{ text:["High","Low"] } } }
     };
@@ -100,6 +101,39 @@
     chip:{ shape:"square", bg:"transparent", fg:"#3A3631", border:1, borderC:"#CFC8BC", shadow:false, selBg:"#121212", selFg:"#FCFBF8",
            selBorderC:"#121212", fsize:12, weight:400, padX:9, padY:3, gap:4, layout:"line", align:"flex-start", hideTitle:false },
     slTitle:{ pos:"left", size:11, weight:400, color:"#6F6A62" }, kpiFlat:true, barGapCat:"42%", legendIcon:"rect", mapColor:"#2E4A7D" });
+
+
+  // ── three structural themes (#134): they change KPI layout, tab position, heading form, density — not only colours ──
+  const KPI_STATS={ s1lbl:"r1lbl", s1val:"r1val", s2lbl:"r2lbl", s2val:"r2val", s3lbl:"r3lbl", s3val:"r3val" };   // classic SQL → "headline + 3 stats"
+  const KPI_MAINSEC={ s1lbl:"r1lbl", s1val:"r1val", s2lbl:"r2lbl", s2val:"r2val" };                                   // classic SQL → "main + 2 secondary"
+  const TM_MONO="'JetBrains Mono','SFMono-Regular','Cascadia Mono',Menlo,Consolas,monospace";
+  const TERMINAL_VISUAL=recipe({ font:TM_MONO, grid:"#1C242E", mut:"#8B93A1", title:"#C9CDD4", titleSize:12, sliceGap:1, zebra:true,
+    card:{ bg:"#0F141B", border:1, borderColor:"#1F2731", radius:0, shadow:"none", opacity:1 },
+    kpiBox:{ bg:"#0F141B", border:1, borderColor:"#1F2731", radius:0, shadow:"none", opacity:1 },
+    kpiPreset:"twodelta", kpiSlotMap:{},                                     // value + Δ vs LY + Δ vs target, coloured
+    head:{ bg:"#111720", color:"#FFB000", line:1 },
+    total:{ bg:"#1A1406", fg:"#FFB000", bold:true, border:{ width:"thin", style:"solid", color:"#FFB000" } },
+    chip:{ shape:"square", bg:"#111720", fg:"#C9CDD4", border:1, borderC:"#2A3440", shadow:false, selBg:"#FFB000", selFg:"#0B0F14",
+           selBorderC:"#FFB000", fsize:11.5, weight:600, padX:8, padY:3, gap:3, layout:"line", align:"flex-start", hideTitle:false },
+    slTitle:{ pos:"left", size:10, weight:700, color:"#FFB000" }, legendInk:"#C9CDD4", barGapCat:"38%", legendIcon:"rect", mapColor:"#FFB000" });
+  const FT_SERIF="'Financier Display',Georgia,'Times New Roman',serif", FT_SANS="'Metric','Helvetica Neue',Helvetica,Arial,sans-serif";
+  const FT_VISUAL=recipe({ font:FT_SANS, grid:"#E6D9CE", mut:"#66605C", title:"#33302E", titleSize:14, sliceGap:1,
+    card:EC_NOBOX, kpiBox:{ bg:"transparent", border:0, radius:0, shadow:"none", opacity:1 },
+    kpiPreset:"twodelta", kpiSlotMap:{},                                     // number + Δ vs LY and vs target as coloured text
+    head:{ bg:"transparent", color:"#33302E", line:1 },
+    total:{ bg:"#F2DFCE", fg:"#33302E", bold:true, border:{ width:"thin", style:"solid", color:"#33302E" } },
+    chip:{ shape:"pill", radius:3, bg:"transparent", fg:"#33302E", border:1, borderC:"#CEC6B9", shadow:false, selBg:"#33302E", selFg:"#FFF1E5",
+           selBorderC:"#33302E", fsize:12, weight:500, padX:8, padY:3, gap:4, layout:"line", align:"flex-start", hideTitle:false },
+    slTitle:{ pos:"left", size:10.5, weight:600, color:"#66605C" }, barGapCat:"30%", legendIcon:"rect", mapColor:"#0F5499" });
+  const SW_SANS="'Helvetica Neue',Helvetica,Arial,sans-serif";
+  const SWISS_VISUAL=recipe({ font:SW_SANS, grid:"#E5E5E5", mut:"#6B6B6B", title:"#000000", titleSize:13, sliceGap:0,
+    card:EC_NOBOX, kpiBox:{ bg:"transparent", border:0, radius:0, shadow:"none", opacity:1 },
+    kpiPreset:"mainsec", kpiSlotMap:KPI_MAINSEC,                             // headline number + LYTD and target as a quiet stat row
+    head:{ bg:"transparent", color:"#000000", line:2 },
+    total:{ bg:"transparent", fg:"#000000", bold:true, border:{ width:"med", style:"solid", color:"#000000" } },
+    chip:{ shape:"square", bg:"transparent", fg:"#000000", border:0, borderC:"transparent", shadow:false, selBg:"#E3000F", selFg:"#FFFFFF",
+           selBorderC:"#E3000F", fsize:12, weight:500, padX:7, padY:3, gap:2, layout:"line", align:"flex-start", hideTitle:false },
+    slTitle:{ pos:"left", size:10, weight:700, color:"#000000" }, barGapCat:"45%", legendIcon:"rect", mapColor:"#000000" });
 
   const THEMES = {
     // ── DEFAULT · Azul BeyonData (valores actuales → cero cambio visual) ──
@@ -282,6 +316,74 @@
     visual: NEWYORKER_VISUAL,
     chrome: { tabsPos:"top", tabStyle:{ shape:"square", bg:"transparent", ink:"#A39C90", selBg:"#FCFBF8", selInk:"#121212", size:14, bold:false, font:NY_SERIF } },
     page:   { canvas:{ bg:{ type:"color", color:"#FCFBF8", opacity:1 }, grid:{ show:false, size:20, color:"rgba(0,0,0,.04)" } } }
+    },
+    // ── Terminal · Bloomberg — dark trading floor: mono figures, amber function-key headings, tabs as a left rail, coloured Δ KPIs ──
+    "terminal": { name:"Terminal · Bloomberg", dark:true, tokens:{
+      "--k-bg":"#0F141B","--k-ink":"#E8E6E1","--k-mut":"#8B93A1","--k-border":"#1F2731","--k-panel":"#111720","--k-rule":"#2A3440",
+      "--k-track":"#1A222C","--k-radius":"0px","--k-font":TM_MONO,
+      "--k-good":"#3DDC84","--k-good-soft":"#10291C","--k-warn":"#FFB000","--k-warn-soft":"#2B2210","--k-bad":"#FF5A4E","--k-bad-soft":"#2C1412",
+      "--k-accent":"#FFB000","--k-accent-soft":"#1E1808","--k-brand":"#FFB000","--k-brand-dark":"#FFB000",
+      "--k-series-1":"#FFB000","--k-series-2":"#4FC3F7","--k-series-3":"#3DDC84","--k-series-4":"#FF5A4E",
+      "--k-series-5":"#C792EA","--k-series-6":"#F78C6C","--k-series-7":"#89DDFF","--k-series-8":"#8B93A1",
+      "--k-heat-from":"#141A22","--k-heat-to":"#B07A00","--k-heat-mid":"#4FC3F7","--k-cmp":"#56606E","--k-pos":"#3DDC84","--k-neg":"#FF5A4E",
+      "--k-axis-line":"#2A3440","--k-axis-grid":"#18202A","--k-axis-label":"#8B93A1",
+      "--k-grid":"#1C242E","--k-zebra":"#0C1117","--k-head-bg":"#111720","--k-head-ink":"#FFB000","--k-total-bg":"#1A1406","--k-total-ink":"#FFB000",
+      "--k-chip-bg":"#111720","--k-chip-ink":"#C9CDD4","--k-chip-border":"#2A3440","--k-chip-sel-bg":"#FFB000","--k-chip-sel-ink":"#0B0F14",
+      "--k-topbar-bg":"#000000","--k-topbar-ink":"#FFB000","--k-canvas-bg":"#0B0F14","--k-editor-bg":"#FFFFFF","--k-teal":"#FFB000",
+      "--k-display-font":TM_MONO,"--k-mast-bg":"#000000","--k-mast-pad":"12px 16px","--k-mast-rule":"none","--k-mast-ink":"#FFB000","--k-mast-sub":"#8B93A1",
+      "--k-mast-brand":"#4FC3F7","--k-mast-case":"uppercase","--k-mast-size":"22px","--k-mast-weight":"700","--k-mast-sub-weight":"400","--k-mast-track":".04em",
+      "--k-kick-bg":"#151C25","--k-kick-pad":"7px 10px","--k-kick-rule":"none","--k-kick-color":"#FFB000","--k-kick-sub":"#8B93A1",
+      "--k-kick-size":"12px","--k-kick-track":".08em","--k-kick-bar":"#FFB000","--k-kick-bar-w":"8px","--k-kick-bar-h":"8px",
+      "--k-title-font":TM_MONO,"--k-title-weight":"600"
+    },
+    visual: TERMINAL_VISUAL,
+    chrome: { tabsPos:"left", tabStyle:{ shape:"square", bg:"transparent", ink:"#8B93A1", selBg:"#FFB000", selInk:"#0B0F14", size:12, bold:true, font:TM_MONO } },
+    page:   { canvas:{ bg:{ type:"color", color:"#0B0F14", opacity:1 }, grid:{ show:false, size:20, color:"rgba(255,255,255,.03)" } } }
+    },
+    // ── Financial Times — salmon paper, serif heads with the FT bar on top, Oxford/teal/claret, number + coloured Δ KPIs ──
+    "ft": { name:"Financial Times · Salmon", dark:false, tokens:{
+      "--k-bg":"#FFF1E5","--k-ink":"#33302E","--k-mut":"#66605C","--k-border":"#E6D9CE","--k-panel":"transparent","--k-rule":"#33302E",
+      "--k-track":"#F2DFCE","--k-radius":"0px","--k-font":FT_SANS,
+      "--k-good":"#0A7D5A","--k-good-soft":"#E1EFE8","--k-warn":"#FF8833","--k-warn-soft":"#FCE6D3","--k-bad":"#CC0000","--k-bad-soft":"#F8DCD6",
+      "--k-accent":"#0D7680","--k-accent-soft":"#F2DFCE","--k-brand":"#990F3D","--k-brand-dark":"#0F5499",
+      "--k-series-1":"#0F5499","--k-series-2":"#0D7680","--k-series-3":"#990F3D","--k-series-4":"#FF8833",
+      "--k-series-5":"#262A33","--k-series-6":"#96CC28","--k-series-7":"#FF7FAA","--k-series-8":"#B3A79D",
+      "--k-heat-from":"#F7E1CF","--k-heat-to":"#0F5499","--k-heat-mid":"#0D7680","--k-cmp":"#CEC6B9","--k-pos":"#0A7D5A","--k-neg":"#CC0000",
+      "--k-axis-line":"#CEC6B9","--k-axis-grid":"#E9DECF","--k-axis-label":"#66605C",
+      "--k-grid":"#E6D9CE","--k-zebra":"#FCE9D8","--k-head-bg":"transparent","--k-head-ink":"#33302E","--k-total-bg":"#F2DFCE","--k-total-ink":"#33302E",
+      "--k-chip-bg":"transparent","--k-chip-ink":"#33302E","--k-chip-border":"#CEC6B9","--k-chip-sel-bg":"#33302E","--k-chip-sel-ink":"#FFF1E5",
+      "--k-topbar-bg":"#33302E","--k-topbar-ink":"#FFF1E5","--k-canvas-bg":"#FFF1E5","--k-editor-bg":"#FFFFFF","--k-teal":"#0D7680",
+      "--k-display-font":FT_SERIF,"--k-mast-size":"32px","--k-mast-weight":"700","--k-mast-sub-weight":"400","--k-mast-track":"-.01em","--k-mast-rule":"1px solid #33302E",
+      "--k-kick-font":FT_SERIF,"--k-kick-size":"22px","--k-kick-weight":"400","--k-kick-case":"none","--k-kick-track":"0","--k-kick-color":"#33302E",
+      "--k-kick-bar":"#33302E","--k-kick-bar-pos":"absolute","--k-kick-bar-top":"-7px","--k-kick-bar-w":"64px","--k-kick-bar-h":"4px",
+      "--k-kick-pad":"0 0 4px 0","--k-kick-rule":"none","--k-kick-gap":"8px",
+      "--k-title-weight":"700"
+    },
+    visual: FT_VISUAL,
+    chrome: { tabsPos:"top", tabStyle:{ shape:"square", bg:"transparent", ink:"#CEC6B9", selBg:"#FFF1E5", selInk:"#33302E", size:13, bold:true, font:FT_SANS } },
+    page:   { canvas:{ bg:{ type:"color", color:"#FFF1E5", opacity:1 }, grid:{ show:false, size:20, color:"rgba(0,0,0,.04)" } } }
+    },
+    // ── Swiss grid — white, black, one red; huge heads, "headline + 2 stats" KPIs, no cards, no colour unless it means something ──
+    "swiss": { name:"Swiss · Grid", dark:false, tokens:{
+      "--k-bg":"#FFFFFF","--k-ink":"#000000","--k-mut":"#6B6B6B","--k-border":"#E5E5E5","--k-panel":"transparent","--k-rule":"#000000",
+      "--k-track":"#EDEDED","--k-radius":"0px","--k-font":SW_SANS,
+      "--k-good":"#1F7A3A","--k-good-soft":"#E7F2EA","--k-warn":"#D98E04","--k-warn-soft":"#FBF0D9","--k-bad":"#E3000F","--k-bad-soft":"#FCE3E4",
+      "--k-accent":"#E3000F","--k-accent-soft":"#F2F2F2","--k-brand":"#E3000F","--k-brand-dark":"#000000",
+      "--k-series-1":"#000000","--k-series-2":"#E3000F","--k-series-3":"#7A7A7A","--k-series-4":"#BDBDBD",
+      "--k-series-5":"#4D4D4D","--k-series-6":"#F28C8C","--k-series-7":"#9E9E9E","--k-series-8":"#E0E0E0",
+      "--k-heat-from":"#F4F4F4","--k-heat-to":"#1A1A1A","--k-heat-mid":"#E3000F","--k-cmp":"#C8C8C8","--k-pos":"#1F7A3A","--k-neg":"#E3000F",
+      "--k-axis-line":"#000000","--k-axis-grid":"#EEEEEE","--k-axis-label":"#6B6B6B",
+      "--k-grid":"#E5E5E5","--k-zebra":"#F7F7F7","--k-head-bg":"transparent","--k-head-ink":"#000000","--k-total-bg":"#F2F2F2","--k-total-ink":"#000000",
+      "--k-chip-bg":"transparent","--k-chip-ink":"#000000","--k-chip-border":"transparent","--k-chip-sel-bg":"#E3000F","--k-chip-sel-ink":"#FFFFFF",
+      "--k-topbar-bg":"#000000","--k-topbar-ink":"#FFFFFF","--k-canvas-bg":"#FFFFFF","--k-editor-bg":"#FFFFFF","--k-teal":"#E3000F",
+      "--k-mast-size":"40px","--k-mast-weight":"800","--k-mast-sub-weight":"300","--k-mast-track":"-.035em","--k-mast-rule":"5px solid #000000","--k-mast-brand":"#E3000F",
+      "--k-kick-size":"26px","--k-kick-weight":"800","--k-kick-case":"none","--k-kick-track":"-.02em","--k-kick-color":"#000000",
+      "--k-kick-bar":"#E3000F","--k-kick-bar-w":"14px","--k-kick-bar-h":"14px","--k-kick-rule":"2px solid #000000","--k-kick-pad":"0 0 5px 0",
+      "--k-title-weight":"800"
+    },
+    visual: SWISS_VISUAL,
+    chrome: { tabsPos:"top", tabStyle:{ shape:"square", bg:"transparent", ink:"#9A9A9A", selBg:"#FFFFFF", selInk:"#000000", size:13, bold:true, font:SW_SANS } },
+    page:   { canvas:{ bg:{ type:"color", color:"#FFFFFF", opacity:1 }, grid:{ show:false, size:20, color:"rgba(0,0,0,.04)" } } }
     }
   };
 

@@ -1900,7 +1900,12 @@ async function kpiResolve(v,preset){ if(preset.resolveData) return await preset.
 // Formatos por-slot (A): "" = texto literal; el resto son claves de FMT_PRESETS
 const KPI_FMTS=[["","Texto"],["money","Moneda €"],["keur","k€"],["meur","M€"],["int","Entero"],["num","Número"],["dec","Decimal"],["pct1","% (1 dec)"],["pp","p.p."],["ratio","Ratio"]];
 function kfmt(val,f){ if(val==null||val==="")return ""; if(!f)return String(val); try{ const r=fmtValue(val,f); return r==="–"?String(val):r; }catch(e){ return String(val); } }
-function kpiSlotFmt(v,key,def){ return (v.slotFmt&&v.slotFmt[key]!=null)?v.slotFmt[key]:def; }
+function kpiSlotFmt(v,key,def){ const sf=v.slotFmt||{}; if(sf[key]!=null)return sf[key];
+  // #134 · el tema puede cambiar el preset del KPI (p.ej. classic → statblock): el formato se busca por la COLUMNA del SQL
+  // que alimenta el slot, así slotFmt.r1val (classic) sirve para s1val (statblock) si ambos leen la columna r1val.
+  try{ const P=KPI_PRESETS[v.preset||"classic"]||KPI_PRESETS.classic, map=v.slotMap||{}, s=(P.slots||[]).find(x=>x.key===key), col=map[key]||(s&&s.col);
+    if(col){ for(const k in sf){ const cs=(KPI_PRESETS.classic.slots||[]).find(x=>x.key===k); if(cs&&cs.col===col&&sf[k]!=null)return sf[k]; } } }catch(e){}
+  return def; }
 const KPI_PRESETS={
   classic:{ name:"KPI 3 filas", dataMode:"columns",
     // CONTRATO 100% SQL · nombres POSICIONALES (rol en el layout, no funcional): el SQL devuelve estas columnas y la tarjeta solo pinta.
@@ -2233,7 +2238,7 @@ function renderPie(v,rows){ const ch=ensureEchart(v); if(!ch)return; const XC=v.
     else if(cm==="column"&&v.centerCol){ const cv=rows.map(r=>+r[v.centerCol]||0),ag=v.centerColAgg||"sum"; cmain=ag==="avg"?(cv.length?cv.reduce((a,b)=>a+b,0)/cv.length:0):ag==="max"?Math.max(0,...cv):ag==="min"?(cv.length?Math.min(...cv):0):cv.reduce((a,b)=>a+b,0); }
     else if(cm==="ratio"){ const num=v.centerRef==="top1"?(tv[0]||0):byName(v.centerRef); const den=v.centerRatioTo==="total"?total:(v.centerRatioTo==="top2"?(tv[1]||0):byName(v.centerRatioTo)); cmain=den?num/den:0; cfmt=v.centerFmt||"pct"; } }
   const ctext=(v.centerMetric==="count")?String(cmain):((v.centerMetric==="custom"&&isNaN(+cmain))?String(cmain):fmtValue(+cmain,cfmt));
-  const title=showCenter?{text:ctext,subtext:v.centerText||"Total",left:cx,top:(parseFloat(cy)-6)+"%",textAlign:"center",textStyle:{fontSize:16,fontWeight:800,color:"#1E3A5F"},subtextStyle:{fontSize:10,color:"#6B7A82"}}:undefined;
+  const title=showCenter?{text:ctext,subtext:v.centerText||"Total",left:cx,top:(parseFloat(cy)-6)+"%",textAlign:"center",textStyle:{fontSize:16,fontWeight:800,color:(themeHasDefaults((typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT)?chTok(v,"--k-ink","#1E3A5F"):"#1E3A5F")},subtextStyle:{fontSize:10,color:(themeHasDefaults((typeof DASH!=="undefined"&&DASH&&DASH.theme)||BD_THEME_DEFAULT)?chTok(v,"--k-mut","#6B7A82"):"#6B7A82")}}:undefined;
   ch.setOption({tooltip:{trigger:"item",formatter:"{b}: {c} ({d}%)"},legend:legendCfg,title,
     series:[{type:"pie",radius:[inner,outer],center:[cx,cy],startAngle:v.pieStartAngle!=null?+v.pieStartAngle:90,clockwise:v.pieClockwise!==false,label:lstyle,labelLine:{show:showSlice&&lpos==="outside",length:6,length2:6},data}]},true);
   ch.off("click"); applyEch(v); ch.resize(); }
