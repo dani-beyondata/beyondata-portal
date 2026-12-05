@@ -444,6 +444,17 @@ table.dt.mx.frz1 tbody tr.mx-sub td:first-child{background:var(--sub-bg,var(--k-
   .gfilt.on.has-cf{background:#0e8f82}
   .gfilt.on.cf-emit{background:#e0a400}
   .gcard.has-gfilt .gexp{right:34px} .gcard.has-gfilt .gctrl{right:34px}   /* deja hueco al punto en la esquina */
+  .gfilt.on.no-filt{background:#fff;border-color:#3a3f47;background-image:linear-gradient(135deg,transparent 42%,#3a3f47 42%,#3a3f47 58%,transparent 58%)}   /* #163 · filtro de página activo que NO afecta a este visual */
+  .gfilt.on.part-filt{box-shadow:0 0 0 2px #3a3f47,0 1px 4px rgba(16,40,50,.35)}   /* #163 · solo algunos filtros de página le afectan */
+  #cfpop .cfp-nf{width:8px;height:8px;border-radius:50%;border:1.5px solid #3a3f47;flex:0 0 auto;background:linear-gradient(135deg,transparent 40%,#3a3f47 40%,#3a3f47 60%,transparent 60%)}
+  #fcov{position:fixed;inset:0;z-index:130;background:rgba(16,24,40,.38);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px}
+  #fcov .fc-box{background:var(--surface);border-radius:12px;box-shadow:0 12px 40px rgba(16,40,50,.3);max-width:980px;width:100%;max-height:84vh;display:flex;flex-direction:column;overflow:hidden;font-size:12.5px}
+  #fcov .fc-h{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #e2e8f1}#fcov .fc-h b{font-size:14px}#fcov .fc-h .fc-x{margin-left:auto;cursor:pointer;font-size:16px;color:#64748b}
+  #fcov .fc-sub{padding:8px 16px;color:#64748b;border-bottom:1px solid #eef2f7}
+  #fcov .fc-b{overflow:auto}#fcov table{border-collapse:collapse;width:100%}
+  #fcov th,#fcov td{padding:6px 10px;border-bottom:1px solid #eef2f7;text-align:center;white-space:nowrap}#fcov th{position:sticky;top:0;background:#f3f7fb;font-size:11px;color:#475569;z-index:1}
+  #fcov td.fc-v{text-align:left;white-space:normal;max-width:380px}#fcov td.fc-v small{color:#94a3b8}
+  #fcov .fc-ok{color:#0a7a52;font-weight:800}#fcov .fc-no{color:#3a3f47;font-weight:800}#fcov .fc-mx{color:#b7791f;font-weight:800}#fcov tr.fc-tot td{font-weight:700;background:#f8fafc}
   body.cf-icons-off .gcard .gfilt{display:none}   /* modo "ninguno" (gana en especificidad a .gcard .gfilt.on) */
   .gcf-badge{position:absolute;top:7px;left:9px;z-index:7;font-size:10px;font-weight:700;background:#fbf0dc;color:#b7791f;border:1px solid #d9a441;border-radius:7px;padding:2px 7px;display:none}
   .gcard .gcf-badge{display:inline-block}
@@ -881,22 +892,26 @@ window.cfClearAll=()=>{ XF={}; cfApply(); };
 function cfApplyIconPref(){ let off=false; try{ off=localStorage.getItem("bd_cf_icons")==="off"; }catch(e){} document.body.classList.toggle("cf-icons-off",off); }   // por defecto: punto
 window.cfToggleIcons=()=>{ const off=document.body.classList.toggle("cf-icons-off"); try{ localStorage.setItem("bd_cf_icons",off?"off":"dot"); }catch(e){} renderCfBar(); if(typeof paintPanel==="function")paintPanel(); };   // paintPanel (no renderPanel) para no vaciar los slicers
 /* ── transparencia (paso 4): icono de filtro por gráfico (Visor) + popover + badge "no usa" ── */
-function cfVisualFilters(v){ const page=[],cross=[],noUse=[],emits=[];
+function cfVisualFilters(v){ const page=[],cross=[],noUse=[],emits=[],pageNo=[];
   const sids=new Set(CP().visuals.filter(x=>x.type==="slicer").map(x=>x.id));
   for(const k in FILTERS){ if(!sids.has(k))continue; const f=FILTERS[k]; if(!fActive(f))continue;
-    if(visualUsesTable(v,f.table)) page.push({label:f.label||f.column,vals:(f.values||[]).join(", ")}); }
+    if(visualRunsTable(v,f.table)) page.push({label:f.label||f.column,vals:(f.values||[]).join(", ")});
+    else pageNo.push({label:f.label||f.column,table:f.table}); }
   for(const k in XF){ const e=XF[k]; if(!e||!(e.values||[]).length)continue;
     if(e.srcId===v.id){ emits.push({table:e.table,col:e.col||e.dim,vals:e.values.join(", ")}); continue; }   // emite (no se filtra a sí mismo)
-    if(visualUsesTable(v,e.table)) cross.push({table:e.table,col:e.col||e.dim,vals:e.values.join(", "),src:e.srcTitle||e.srcId});
+    if(visualRunsTable(v,e.table)) cross.push({table:e.table,col:e.col||e.dim,vals:e.values.join(", "),src:e.srcTitle||e.srcId});
     else noUse.push(e.table); }
-  return {page,cross,noUse:[...new Set(noUse)],emits}; }
+  return {page,cross,noUse:[...new Set(noUse)],emits,pageNo}; }
 function cfUpdateChrome(){ const stage=document.getElementById("stage"); if(!stage)return;
   stage.querySelectorAll(".gcard[data-id]").forEach(card=>{ const id=card.dataset.id; const v=CP().visuals.find(x=>x.id===id); if(!v)return;
     let icon=card.querySelector(".gfilt"), badge=card.querySelector(".gcf-badge");
     if(["slicer","text","metricgroup","resultfilter"].includes(v.type)){ if(icon)icon.remove(); if(badge)badge.remove(); return; }
     const f=cfVisualFilters(v); const emitting=f.emits.length>0;
     if(!icon){ icon=document.createElement("span"); icon.className="gfilt"; icon.title="Filtros aplicados"; icon.textContent="▼"; icon.onclick=e=>cfPopover(e,id); card.appendChild(icon); }
-    icon.classList.toggle("on", !!(f.page.length||f.cross.length||f.noUse.length||emitting));
+    icon.classList.toggle("on", !!(f.page.length||f.cross.length||f.noUse.length||f.pageNo.length||emitting));
+    const nfOnly=!!f.pageNo.length&&!f.page.length&&!f.cross.length&&!emitting;
+    icon.classList.toggle("no-filt", nfOnly); icon.classList.toggle("part-filt", !!f.pageNo.length&&!nfOnly);
+    icon.title=f.pageNo.length? "Not filtered by "+f.pageNo.map(x=>x.label).join(", ")+": this visual does not read "+[...new Set(f.pageNo.map(x=>x.table))].join(", ") : "Filtros aplicados";
     icon.classList.toggle("has-cf", !!(f.cross.length||f.noUse.length)&&!emitting);
     icon.classList.toggle("cf-emit", emitting);   // emisor = oro
     card.classList.toggle("has-gfilt", icon.classList.contains("on"));
@@ -909,13 +924,33 @@ window.cfPopover=(ev,id)=>{ ev.stopPropagation(); const v=CP().visuals.find(x=>x
   const pg=f.page.length?`<div class="cfp-grp"><div class="cfp-gl">Página</div>${f.page.map(p=>`<div class="cfp-li"><i class="cfp-pf"></i>${esc(p.label)} = ${esc(p.vals)}</div>`).join("")}</div>`:"";
   const cx=f.cross.length?`<div class="cfp-grp"><div class="cfp-gl">Crossfilters</div>${f.cross.map(c=>`<div class="cfp-li"><i class="cfp-cf"></i>${esc(c.table)} · ${esc(c.col)} = ${esc(c.vals)} <span class="cfp-src">· de ${esc(c.src)}</span></div>`).join("")}</div>`:"";
   const em=f.emits.length?`<div class="cfp-grp"><div class="cfp-gl">Emite</div>${f.emits.map(e=>`<div class="cfp-li"><i class="cfp-em"></i>${esc(e.table)} · ${esc(e.col)} = ${esc(e.vals)}</div>`).join("")}</div>`:"";
-  const body=(em||pg||cx)?em+pg+cx:`<div class="cfp-grp"><div class="cfp-li" style="color:var(--muted)">Sin filtros activos</div></div>`;
+  const nf=f.pageNo.length?`<div class="cfp-grp"><div class="cfp-gl">Not filtered by</div>${f.pageNo.map(p=>`<div class="cfp-li"><i class="cfp-nf"></i>${esc(p.label)} <span class="cfp-src">· this visual does not read ${esc(p.table)}</span></div>`).join("")}</div>`:"";
+  const body=(em||pg||cx||nf)?em+pg+cx+nf:`<div class="cfp-grp"><div class="cfp-li" style="color:var(--muted)">Sin filtros activos</div></div>`;
   let verdict=""; if(f.emits.length)verdict=`<div class="cfp-v em">● Este gráfico <b>emite</b> el crossfilter (no se filtra a sí mismo)</div>`; else if(f.cross.length)verdict=`<div class="cfp-v ok">✅ Usa la tabla → recibe el crossfilter</div>`; else if(f.noUse.length)verdict=`<div class="cfp-v no">⚠ No usa ${esc(f.noUse.join(", "))} → no le afecta</div>`;
   const pop=document.createElement("div"); pop.id="cfpop"; pop.innerHTML=`<div class="cfp-h">Filtros de este gráfico</div>${body}${verdict}`;
   document.body.appendChild(pop);
   const r=ev.currentTarget.getBoundingClientRect(); let left=Math.min(r.right-300,window.innerWidth-308); if(left<8)left=8;
   pop.style.left=left+"px"; pop.style.top=Math.min(r.bottom+6,window.innerHeight-20)+"px";
   setTimeout(()=>document.addEventListener("click",cfPopClose),0); };
+/* #163 · Filter coverage: matriz filtro de página × visual, según la SQL que se ejecuta (chip activo) */
+window.filterCoverage=()=>{ const old=document.getElementById("fcov"); if(old)old.remove();
+  const P=CP(); const sls=P.visuals.filter(x=>x.type==="slicer"&&x.slTable);
+  const vis=P.visuals.filter(x=>!["slicer","text","metricgroup","resultfilter","button","pagenav"].includes(x.type)&&_visAllSQL(x).trim());
+  const chipOf=v=>{ const g=metricGroupOf(v); if(!g)return ""; const sel=g.selected||((g.chips||[])[0]&&g.chips[0].id); const c=(g.chips||[]).find(c=>c.id===sel); return c?(c.label||c.id):sel; };
+  const anyChip=(v,t)=>{ const ms=Object.values(v.metricSQL||{}).filter(Boolean); return ms.filter(s=>_tblRx(t).test(s)).length+"/"+ms.length; };
+  const tot=sls.map(()=>0);
+  const rows=vis.map(v=>{ const cells=sls.map((s,i)=>{ const ok=visualRunsTable(v,s.slTable); if(ok)tot[i]++;
+      const g=metricGroupOf(v); const all=g?anyChip(v,s.slTable):""; const mixed=g&&!/^0\//.test(all)&&all.split("/")[0]!==all.split("/")[1];
+      return `<td title="${esc((s.label||s.slColumn)+" · "+s.slTable+(g?" · chips that read it: "+all:""))}">${ok?'<span class="fc-ok">✓</span>':'<span class="fc-no">⦸</span>'}${mixed?' <span class="fc-mx" title="depends on the chip">◐</span>':''}</td>`; }).join("");
+    const ch=chipOf(v);
+    return `<tr><td class="fc-v">${esc(v.title||v.id)} <small>· ${esc(v.type)}${ch?" · chip: "+esc(ch):""} · ${esc(v.id)}</small></td>${cells}</tr>`; }).join("");
+  const head=`<tr><th style="text-align:left">Visual</th>${sls.map(s=>`<th>${esc(s.label||s.slColumn)}<br><small style="font-weight:400">${esc(s.slTable)}</small></th>`).join("")}</tr>`;
+  const foot=`<tr class="fc-tot"><td class="fc-v">Visuals reached</td>${tot.map(n=>`<td>${n} / ${vis.length}</td>`).join("")}</tr>`;
+  const m=document.createElement("div"); m.id="fcov";
+  m.innerHTML=`<div class="fc-box"><div class="fc-h"><b>Filter coverage</b><span style="color:#64748b">· ${esc(P.name||"")}</span><span class="fc-x" onclick="document.getElementById('fcov').remove()">✕</span></div>
+    <div class="fc-sub"><span class="fc-ok">✓</span> the SQL that runs now reads the filter's table · <span class="fc-no">⦸</span> it does not, so the filter has no effect · <span class="fc-mx">◐</span> other metric chips of this visual behave differently</div>
+    <div class="fc-b"><table>${sls.length?head+rows+foot:'<tr><td style="padding:16px">This page has no filters.</td></tr>'}</table></div></div>`;
+  m.onclick=e=>{ if(e.target===m)m.remove(); }; document.body.appendChild(m); };
 function cfPopClose(e){ const p=document.getElementById("cfpop"); if(p&&!p.contains(e.target)){ p.remove(); document.removeEventListener("click",cfPopClose); } }
 /* resalte del emisor: atenúa lo no seleccionado en el gráfico que emite (se reaplica en cada render) */
 function cfHighlight(v,ch){ if(!v||!v.crossfilter||!v.crossfilter.emit)return;
@@ -1478,7 +1513,7 @@ function fpSecOpen(k){ try{ return localStorage.getItem("bd_fpsec_"+k)!=="0"; }c
 window.fpSecTog=k=>{ try{ localStorage.setItem("bd_fpsec_"+k,fpSecOpen(k)?"0":"1"); }catch(e){} paintPanel(); };
 function vertPanelHTML(P,viewMode,sls,nA,cnt,iconsOff){
   const ib=(ic,t,fn)=>`<span class="ib" title="${t}" onclick="${fn}">${ic}</span>`;
-  const icons=(nA?ib("⌦","limpiar todos los filtros","clearPageFilters()"):"")+ib(iconsOff?"○":"◉","iconos de filtro en los gráficos: punto o ninguno","cfToggleIcons()")
+  const icons=(nA?ib("⌦","limpiar todos los filtros","clearPageFilters()"):"")+ib(iconsOff?"○":"◉","iconos de filtro en los gráficos: punto o ninguno","cfToggleIcons()")+ib("▦","Filter coverage: which visuals each filter reaches","filterCoverage()")
     +(viewMode?"":ib("⇄","pasar a barra (arriba)","togglePanelOrient()")+ib("✎","editar panel: posición, tamaño, color","editPanel()")+ib("‹","plegar a pastilla","togglePanel()")+ib("⊘","ocultar el panel","togglePanelHidden()"));
   const ps=getParams();
   const sec=(k,title,n,body)=>`<div class="fp-sec ${k}${fpSecOpen(k)?"":" closed"}"><div class="fp-sech" onclick="fpSecTog('${k}')"><span class="chev">▾</span>${title}<span class="n">${n}</span></div><div class="fp-secb">${body}</div></div>`;
@@ -2780,6 +2815,10 @@ window.refreshData=()=>refreshAll({force:true});   // fuerza re-consulta a la BD
 // Fase 3 · tras cambiar filtro(s) de tabla, re-render SOLO los visuales cuyo SQL referencia esa(s) tabla(s).
 // Con applyWhere ya acotado, un visual que no referencia la tabla mantiene su fsql idéntico ⇒ mismo resultado ⇒ no hace falta tocarlo.
 function _visAllSQL(v){ const parts=[v.sql,v.sqlCY,v.sqlTGT,v.html]; if(v.metricSQL)parts.push(...Object.values(v.metricSQL)); return parts.filter(Boolean).join("\n"); }
+/* #163 · la SQL que de verdad se ejecuta (chip activo del metric group), no todas las del visual */
+function _visRunSQL(v){ return [effSQL(v),v.sqlCY,v.sqlTGT].filter(Boolean).join("\n"); }
+function _tblRx(t){ return new RegExp("\\b"+String(t).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","i"); }
+function visualRunsTable(v,t){ if(!t)return false; return _tblRx(t).test(_visRunSQL(v)); }
 function visualUsesTable(v,t){ if(!t)return false; const rx=new RegExp("\\b"+String(t).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","i"); return rx.test(_visAllSQL(v)); }
 async function refreshAfterFilter(tables){ const ts=(tables||[]).filter(Boolean); if(!ts.length){ await refreshAll(); return; }
   const vis=CP().visuals.filter(v=> v.type!=="slicer" && ts.some(t=>visualUsesTable(v,t)) );
