@@ -244,6 +244,10 @@
   table.dt tr.tbl-sub td{border-top:var(--sub-bd,0);font-weight:var(--sub-w,700);background:var(--sub-bg,var(--k-zebra,#f3f6f8));color:var(--sub-fg,var(--k-mut,#55606e))}
   .tbl-wrap.totfreeze table.dt tbody tr.tbl-tot td,.tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{position:sticky;bottom:0;z-index:3}
   .tbl-wrap.totfreeze table.dt.mx tbody tr.tot td{background:var(--tot-bg,var(--k-total-bg,#e9eff5));color:var(--tot-fg,var(--k-total-ink,#1E3A5F));font-weight:var(--tot-w,inherit);border-top:var(--tot-bd,1px solid var(--border))}
+.pv-box{display:flex;flex-direction:column;height:100%;min-height:0}.pv-box>.pv-wrap{flex:1 1 auto;min-height:0}
+.pv-tg{cursor:pointer;display:inline-block;width:12px;color:var(--k-mut,#6d7683)}
+table.dt.pv td.pv-lbl{white-space:nowrap;text-align:left}
+table.dt.pv td.pv-csub,table.dt.pv th.pv-csub{background:var(--sub-bg,var(--k-zebra,#f3f6f8));font-weight:600}
 .dt.mx tbody tr.mx-sub td{background:var(--sub-bg,var(--k-zebra,#f3f6f8));color:var(--sub-fg,var(--k-mut,#55606e));font-weight:var(--sub-w,700)}
   table.dt td.totcol,table.dt th.totcol{border-left:var(--tot-bd,2px solid #aab8c2);font-weight:var(--tot-w,800);background:var(--tot-bg,var(--k-total-bg,#e9eff5));color:var(--tot-fg,var(--k-total-ink,#1E3A5F))}
 /* #109 · fijar 1ª columna (freeze lateral) — scoped a .frz1, no afecta a tablas sin la clase */
@@ -2759,7 +2763,8 @@ const MX_STATE={};
 window.mxSortRows=(id,by)=>{ const st=MX_STATE[id]=MX_STATE[id]||{}; const c=st.rowSort; if(c&&c.by===by){ if(c.dir==="desc")c.dir="asc"; else st.rowSort=null; } else st.rowSort={by,dir:"desc"}; const v=CP().visuals.find(x=>x.id===id); regrid(v); };
 window.mxSortCols=(id,by)=>{ const st=MX_STATE[id]=MX_STATE[id]||{}; const c=st.colSort; if(c&&c.by===by){ if(c.dir==="desc")c.dir="asc"; else st.colSort=null; } else st.colSort={by,dir:"desc"}; const v=CP().visuals.find(x=>x.id===id); regrid(v); };
 window.mxReset=id=>{ const st=MX_STATE[id]=MX_STATE[id]||{}; st.rowSort=null; st.colSort=null; const v=CP().visuals.find(x=>x.id===id); regrid(v); };
-async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id); if(!rows.length){el.innerHTML=`<div class="hint">No rows</div>`;return;}
+async function renderMatrix(v){ if(Array.isArray(v.rowFields)||Array.isArray(v.colFields))return renderPivot(v);   // #166 step 2 · fields-based matrix
+  const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id); if(!rows.length){el.innerHTML=`<div class="hint">No rows</div>`;return;}
   let rowvals=[...new Set(rows.map(r=>r.row))]; let colvals=[...new Set(rows.map(r=>r.col))]; const _CO=('colOrd'in rows[0])?'colOrd':('colord'in rows[0])?'colord':null; if(_CO){const om={};rows.forEach(r=>om[r.col]=+r[_CO]);colvals.sort((a,b)=>om[a]-om[b]);}   // #146 · Postgres baja a minúsculas el alias sin comillas (colOrd → colord)
   const _RO=('rowOrd'in rows[0])?'rowOrd':('roword'in rows[0])?'roword':null; if(_RO){const om={};rows.forEach(r=>om[r.row]=+r[_RO]);rowvals.sort((a,b)=>om[a]-om[b]);}
   const dataFmt={}, dataArrow={}; rows.forEach(r=>{ if(r.fmt!=null)dataFmt[r.row]=r.fmt; if(r.arrow!=null)dataArrow[r.row]=(r.arrow===true||r.arrow==="true"||r.arrow===1||r.arrow==="1"); });
@@ -2841,6 +2846,178 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
   rowvals.forEach((rw,ri)=>{const _rt=rowType(rw);h+=`<tr${_rt==="tot"?' class="tot"':_rt==="sub"?' class="mx-sub"':''}>${tdRow(rw,ri)}`+colvals.map((c,ci)=>cellHTML(rw,c,ri,ci)).join("")+(totCol?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
   if(totRow)h+=`<tr class="tot">${tdTot}`+colvals.map(c=>{ const m=(AX0==="col"&&AF0[c])||{}; const a=(m.arrow&&colTotD[c]!=null)?resolveCell(colTotD[c],ctFmt(c),{arrow:true},null,{}).inner:(colTotD[c]==null?"":fmtCell(colTotD[c],ctFmt(c))); return `<td class="num">${a}</td>`; }).join("")+(totCol?`<td class="num totcol">${grandD==null?"":fmtCell(grandD,v.fmt)}</td>`:"")+`</tr>`;
   h+=`</tbody></table></div>`; el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+typoCSS(v)+h; }
+
+/* ── #166 step 2 · pivot engine: matrix with N row levels, N column levels, N values ─────────────────────
+   Keys: rowFields [f…] · colFields [f…] · values [{field,label,fmt,heat,bar,arrow}] · valuesOn "cols"|"rows"
+         layout "compact"|"outline"|"tabular" · repeatLabels · openRows / openCols (levels open at start)
+         levelSort {<field>:{by:"label"|"<sql column>", dir:"asc"|"desc"}} · pct none|row|col|total|parent · tot (totals)
+   The SQL returns the deepest grain. Calculated totals: every group is computed from the detail rows with the rule of
+   its value (tot.rules). Declared totals (tot.mode "sql"): the SQL also returns one row per group, marked in tot.marker
+   (_rowkind) with the grouped-away fields empty (null or ''); a group without such a row stays blank.
+   The engine knows no metric: only fields, values and rules. */
+const PV_SEP="␟";
+function pvK(path){ return path.map(x=>x==null?"":String(x)).join(PV_SEP); }
+function pvEmpty(x){ return x==null||x===""; }
+function pvRuleAgg(rs,field,rule){ const R=rule&&rule.rule||"sum";
+  if(R==="none")return null;
+  if(R==="ratio"){ if(!rule.num||!rule.den)return null; let n=0,d=0; rs.forEach(r=>{ n+=(+r[rule.num]||0); d+=(+r[rule.den]||0); }); return d?n/d:null; }
+  const nums=rs.map(r=>r[field]).filter(x=>typeof x==="number"); if(!nums.length)return null;
+  switch(R){ case "avg": return nums.reduce((a,b)=>a+b,0)/nums.length; case "max": return Math.max(...nums); case "min": return Math.min(...nums);
+    case "median": { const s=[...nums].sort((a,b)=>a-b), m=Math.floor(s.length/2); return s.length%2?s[m]:(s[m-1]+s[m])/2; }
+    default: return nums.reduce((a,b)=>a+b,0); } }
+function pvTree(rows,fields,sortSpec,ordCol){
+  const root={path:[],label:null,depth:-1,rows,kids:null,parent:null};
+  (function build(n,d){ if(d>=fields.length)return; const f=fields[d]; const m=new Map();
+    n.rows.forEach(r=>{ const k=r[f]==null?"":String(r[f]); if(!m.has(k))m.set(k,{label:r[f]==null?"":r[f],rows:[]}); m.get(k).rows.push(r); });
+    let kids=[...m.values()].map(o=>({path:n.path.concat([String(o.label)]),label:o.label,depth:d,field:f,rows:o.rows,kids:null,parent:n}));
+    const spec=sortSpec&&sortSpec[f]; const by=spec&&spec.by?spec.by:(ordCol&&n.rows.length&&(ordCol in n.rows[0])?ordCol:null);
+    if(by){ const dir=(spec&&spec.dir==="desc")?-1:1; const key=k=>by==="label"?k.label:Math.min(...k.rows.map(r=>(r[by]==null?Infinity:+r[by])));
+      kids.sort((a,b)=>{ const x=key(a),y=key(b); return (x>y?1:x<y?-1:0)*dir; }); }
+    n.kids=kids; kids.forEach(k=>build(k,d+1)); })(root,0);
+  return root; }
+function pvWalk(n,fn){ (n.kids||[]).forEach(k=>{ fn(k); pvWalk(k,fn); }); }
+function pvCfg(v){ const RF=(v.rowFields||[]).slice(), CF=(v.colFields||[]).slice();
+  const VALS=(Array.isArray(v.values)&&v.values.length?v.values:[{field:"v"}]).map(x=>typeof x==="string"?{field:x}:x);
+  return {RF,CF,VALS,layout:v.layout||"compact",valsOnRows:v.valuesOn==="rows"&&VALS.length>1}; }
+const PV_STATE={};
+function pvSt(id){ return PV_STATE[id]=PV_STATE[id]||{openR:null,openC:null,view:"tree",sort:null}; }
+window.pvToggleR=(id,k)=>{ const s=pvSt(id); s.openR.has(k)?s.openR.delete(k):s.openR.add(k); regrid(CP().visuals.find(x=>x.id===id)); };
+window.pvToggleC=(id,k)=>{ const s=pvSt(id); s.openC.has(k)?s.openC.delete(k):s.openC.add(k); regrid(CP().visuals.find(x=>x.id===id)); };
+window.pvAll=(id,open)=>{ const s=pvSt(id); s.openR=open?new Set(s._allR||[]):new Set(); s.view="tree"; regrid(CP().visuals.find(x=>x.id===id)); };
+window.pvNext=id=>{ const s=pvSt(id); (s._nodesR||[]).forEach(n=>{ if((n.pk==null||s.openR.has(n.pk))&&!s.openR.has(n.k))s.openR.add(n.k); }); s.view="tree"; regrid(CP().visuals.find(x=>x.id===id)); };
+window.pvView=(id,val)=>{ const s=pvSt(id); s.view=val==="tree"?"tree":+val; regrid(CP().visuals.find(x=>x.id===id)); };
+window.pvSort=(id,ck,vi)=>{ const s=pvSt(id); const c=s.sort; if(c&&c.ck===ck&&c.vi===vi){ if(c.dir==="desc")c.dir="asc"; else s.sort=null; } else s.sort={ck,vi,dir:"desc"}; regrid(CP().visuals.find(x=>x.id===id)); };
+window.pvCf=(id,field,depth,el,ev)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; const dk=cfEmits(v,field)?field:(depth===0&&cfEmits(v,"row")?"row":null); if(dk)cfCellClick(id,dk,el.dataset.k,ev); };
+
+async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id);
+  if(!rows.length){ el.innerHTML=`<div class="hint">No rows</div>`; return; }
+  const {RF,CF,VALS,layout,valsOnRows}=pvCfg(v); const st=pvSt(v.id); const ms=MX_STATE[v.id]=MX_STATE[v.id]||{};
+  const marker=(v.tot&&v.tot.marker)||"_rowkind"; const hasMk=marker in rows[0];
+  const TC=totCfg(v,hasMk); ms.totCfg=TC; const declared=TC.mode==="sql";
+  const TL=v.tot&&v.tot.totalLabel?String(v.tot.totalLabel):null;   // optional: SQL that writes a label ('Total') instead of NULL for a grouped-away field
+  const rolled=x=>pvEmpty(x)||(TL!=null&&String(x)===TL);
+  const isAggRow=r=> declared && ((hasMk&&!pvEmpty(r[marker])) || RF.concat(CF).some(f=>rolled(r[f])));
+  const det=rows.filter(r=>!isAggRow(r)), aggRows=rows.filter(isAggRow);
+  const rRoot=pvTree(det,RF,v.levelSort,RF.length===1?("rowOrd"in rows[0]?"rowOrd":("roword"in rows[0]?"roword":null)):null);
+  const cRoot=pvTree(det,CF,v.levelSort,CF.length===1?("colOrd"in rows[0]?"colOrd":("colord"in rows[0]?"colord":null)):null);
+  // buckets of detail rows for every (row prefix, column prefix)
+  const B=new Map(); det.forEach(r=>{ const rp=RF.map(f=>r[f]==null?"":String(r[f])), cp=CF.map(f=>r[f]==null?"":String(r[f]));
+    for(let i=0;i<=RF.length;i++){ const rk=pvK(rp.slice(0,i)); for(let j=0;j<=CF.length;j++){ const k=rk+"|"+pvK(cp.slice(0,j)); let a=B.get(k); if(!a)B.set(k,a=[]); a.push(r); } } });
+  const AGG=new Map(); aggRows.forEach(r=>{ const pre=fs=>{ const out=[]; for(const f of fs){ if(rolled(r[f]))break; out.push(String(r[f])); } return out; };
+    AGG.set(pvK(pre(RF))+"|"+pvK(pre(CF)),r); });
+  const ruleOf=f=>TC.rules[f]||(VALS.length===1&&TC.rules.v)||null;
+  const memo=new Map();
+  const val=(rn,cn,vi)=>{ const f=VALS[vi].field; const key=pvK(rn.path)+"|"+pvK(cn.path)+"|"+vi; if(memo.has(key))return memo.get(key);
+    const full=rn.path.length===RF.length&&cn.path.length===CF.length; const bk=B.get(pvK(rn.path)+"|"+pvK(cn.path))||[]; let out=null;
+    if(full&&bk.length===1){ const x=bk[0][f]; out=(x==null||x==="")?null:(typeof x==="number"?x:(isNaN(+x)||typeof x!=="string"?x:+x)); }
+    else if(declared&&!full){ const ar=AGG.get(pvK(rn.path)+"|"+pvK(cn.path)); out=ar?(ar[f]==null?null:+ar[f]):null; }
+    else if(bk.length){ const rule=ruleOf(f)||{rule:bk.some(r=>typeof r[f]==="number")?"sum":"none"}; out=pvRuleAgg(bk,f,rule); }
+    memo.set(key,out); return out; };
+  // ---- open state, visible column items
+  const openRows=v.openRows==null?0:+v.openRows, openCols=v.openCols==null?CF.length:+v.openCols;
+  const nodesR=[]; pvWalk(rRoot,n=>{ if(n.kids)nodesR.push({k:pvK(n.path),pk:n.depth?pvK(n.parent.path):null,d:n.depth}); });
+  st._allR=nodesR.map(n=>n.k); st._nodesR=nodesR;
+  if(!st.openR){ st.openR=new Set(nodesR.filter(n=>n.d<openRows).map(n=>n.k)); }
+  if(!st.openC){ const s=new Set(); pvWalk(cRoot,n=>{ if(n.kids&&n.depth<openCols)s.add(pvK(n.path)); }); st.openC=s; }
+  const show=TC.show; const colItems=[];
+  const pushC=(node,kind)=>VALS.forEach((_,vi)=>{ if(valsOnRows&&vi>0)return; colItems.push({node,kind,vi:valsOnRows?null:vi}); });
+  if(!CF.length) pushC(cRoot,"leaf");
+  else { (function walk(ns){ ns.forEach(n=>{ const open=n.kids&&st.openC.has(pvK(n.path));
+      if(open){ walk(n.kids); if(show.sub)pushC(n,"sub"); } else pushC(n,n.kids?"coll":"leaf"); }); })(cRoot.kids);
+    if(show.grandCol){ const g=[]; VALS.forEach((_,vi)=>{ if(!(valsOnRows&&vi>0))g.push({node:cRoot,kind:"grand",vi:valsOnRows?null:vi}); }); if(v.tot&&v.tot.grandColPos==="left")colItems.unshift(...g); else colItems.push(...g); } }
+  const ckOf=it=>pvK(it.node.path)+"#"+it.kind+"#"+(it.vi==null?"":it.vi);
+  // ---- sorting siblings (click sort on a value column, else levelSort / SQL order)
+  const S=st.sort; const sortCol=S?colItems.find(it=>ckOf(it)===S.ck):null;
+  const sortKids=kids=>{ if(!sortCol)return kids; const vi=S.vi==null?0:S.vi, d=S.dir==="asc"?1:-1;
+    return kids.slice().sort((a,b)=>{ const x=val(a,sortCol.node,vi),y=val(b,sortCol.node,vi); if(x==null)return 1; if(y==null)return -1; return (x>y?1:x<y?-1:0)*d; }); };
+  // ---- visible row items
+  const rowItems=[]; const lvlView=st.view!=="tree"&&RF.length>1?Math.min(+st.view,RF.length-1):null;
+  const pushR=(node,kind)=>{ if(valsOnRows){ rowItems.push({node,kind,vi:null,head:true}); VALS.forEach((_,vi)=>rowItems.push({node,kind,vi})); } else rowItems.push({node,kind,vi:null}); };
+  if(!RF.length) pushR(rRoot,"leaf");
+  else if(lvlView!=null){ const lv=[]; pvWalk(rRoot,n=>{ if(n.depth===lvlView)lv.push(n); }); sortKids(lv).forEach(n=>pushR(n,"lvl")); }
+  else (function walk(ns){ sortKids(ns).forEach(n=>{ const open=n.kids&&st.openR.has(pvK(n.path));
+      if(!n.kids){ pushR(n,"leaf"); return; }
+      if(layout==="tabular"){ if(open){ walk(n.kids); if(show.sub)pushR(n,"foot"); } else pushR(n,"coll"); }
+      else { pushR(n,open?"head":"coll"); if(open)walk(n.kids); } }); })(rRoot.kids);
+  if(RF.length&&show.grandRow){ const g=[]; if(valsOnRows){ g.push({node:rRoot,kind:"grand",vi:null,head:true}); VALS.forEach((_,vi)=>g.push({node:rRoot,kind:"grand",vi})); } else g.push({node:rRoot,kind:"grand",vi:null});
+    if(v.tot&&v.tot.grandRowPos==="top")rowItems.unshift(...g); else rowItems.push(...g); }
+  // ---- formats, heat / bar ranges (per value and row level, detail columns only, totals out)
+  const g0=metricGroupOf(v), chip=g0&&(g0.chips||[]).find(c=>c.id===g0.selected);
+  const AXF=v.axisFmt||{}, AXM=v.fmtAxis||"off";
+  const memberFmt=(rn,cn)=>{ const lab=AXM==="row"?(rn&&rn.depth>=0?String(rn.label):null):AXM==="col"?(cn&&cn.depth>=0?String(cn.label):null):null; return lab!=null?AXF[lab]||null:null; };
+  const pick=(vi,k,rn,cn)=>{ const M=memberFmt(rn,cn); if(M&&(k in M))return M[k]; const V=VALS[vi]||{}; if(k in V)return V[k]; if(k!=="fmt"&&chip&&(k in chip))return chip[k]; return v[k]; };   // fmt: the chip format is copied into v.fmt when the chip is picked
+  const pct=v.pct||"none";
+  const disp=(rn,cn,vi)=>{ const x=val(rn,cn,vi); if(pct==="none"||typeof x!=="number")return x;
+    const base= pct==="row"?val(rn,cRoot,vi): pct==="col"?val(rRoot,cn,vi): pct==="total"?val(rRoot,cRoot,vi): (rn.parent?val(rn.parent,cn,vi):val(rRoot,cn,vi));
+    return base?x/base:null; };
+  const fmtOfV=(vi,rn,cn)=>pct!=="none"?"pct":(pick(vi,"fmt",rn,cn)||v.fmt);
+  const rkey=(vi,rn,cn)=>vi+"@"+Math.max(0,rn.depth)+(AXM==="row"?"#r"+String(rn.label):AXM==="col"?"#c"+String(cn.label):"");
+  const RNG={}; rowItems.forEach(it=>{ if(it.kind==="grand"||it.head)return; colItems.forEach(c=>{ if(c.kind==="grand"||c.kind==="sub")return; const vi=it.vi!=null?it.vi:c.vi; const x=disp(it.node,c.node,vi); if(typeof x!=="number")return;
+      const k=rkey(vi,it.node,c.node); const r=RNG[k]||(RNG[k]={mn:Infinity,mx:-Infinity}); if(x<r.mn)r.mn=x; if(x>r.mx)r.mx=x; }); });
+  const PI=paintIndex(v), BV=borderVars(v), LX=borderLines(v);
+  const pathLbl=n=>n.path.join(" › ");
+  // ---- header
+  const nLab=layout==="compact"||!RF.length?1:RF.length; const hdrLv=CF.length+((!valsOnRows&&VALS.length>1)||!CF.length?1:0);
+  const vLab=vi=>esc(VALS[vi].label||VALS[vi].field);
+  let thead="";
+  for(let L=0;L<hdrLv;L++){ let tr=""; if(L===0){ if(layout==="compact"||!RF.length) tr+=`<th rowspan="${hdrLv}" style="${paintHeadCell(PI,null,0)}">${esc(v.cornerLabel!=null?v.cornerLabel:RF.join(" / "))}</th>`; else RF.forEach((f,i)=>{ tr+=`<th rowspan="${hdrLv}">${esc(f)}</th>`; }); }
+    let i=0; while(i<colItems.length){ const it=colItems[i]; let txt="",key="",tog="";
+      const isValRow=L===CF.length;
+      if(isValRow){ txt=it.vi==null?"":vLab(it.vi); key="v"+i; }
+      else if(it.kind==="grand"){ txt=L===0?"Total":""; key="grand"+(L===0?"":i); }
+      else { const n=it.node; if(L<n.depth){ const a=n.path.slice(0,L+1); txt=esc(a[L]); key="a"+pvK(a); }
+        else if(L===n.depth){ txt=it.kind==="sub"?`${esc(n.label)} · Total`:esc(n.label); key=(it.kind==="sub"?"s":"n")+pvK(n.path);
+          if(n.kids)tog=`<span class="pv-tg" onclick="event.stopPropagation();pvToggleC('${v.id}','${escA(pvK(n.path))}')">${st.openC.has(pvK(n.path))?"▾":"▸"}</span> `; }
+        else { txt=""; key="e"+i; } }
+      let span=1; if(!isValRow) while(i+span<colItems.length){ const nx=colItems[i+span]; const nn=nx.node; let k2;
+          if(nx.kind==="grand")k2="grand"+(L===0?"":(i+span)); else if(L<nn.depth)k2="a"+pvK(nn.path.slice(0,L+1)); else if(L===nn.depth)k2=(nx.kind==="sub"?"s":"n")+pvK(nn.path); else k2="e"+(i+span);
+          if(k2===key)span++; else break; }
+      const leafHdr=L===hdrLv-1; const ck=ckOf(it); const arrow=(S&&S.ck===ck)?(S.dir==="asc"?" ▲":" ▼"):"";
+      const cls=`num${it.kind==="grand"?" tot totcol":it.kind==="sub"?" pv-csub":""}`;
+      const cfA=(!isValRow&&it.kind!=="grand"&&it.kind!=="sub"&&L===it.node.depth&&CF.length&&(cfEmits(v,CF[L])||(L===0&&cfEmits(v,"col"))))?` data-k="${escA(String(it.node.label))}" onclick="cfCellClick('${v.id}','${escA(cfEmits(v,CF[L])?CF[L]:"col")}',this.dataset.k,event)"`:"";
+      const srt=(leafHdr&&v.sortable!==false)?` onclick="pvSort('${v.id}','${escA(ck)}',${it.vi==null?"null":it.vi})" style="cursor:pointer"`:"";
+      tr+=`<th class="${cls}" colspan="${span}"${srt||cfA}>${tog}${txt}${leafHdr?arrow:""}</th>`; i+=span; }
+    thead+=`<tr>${tr}</tr>`; }
+  // ---- body
+  const ix=(n)=>n.depth<0?0:n.depth;
+  let body="";
+  rowItems.forEach((it,ri)=>{ const n=it.node; const k=pvK(n.path); const open=st.openR.has(k);
+    const tog=(n.kids&&lvlView==null&&it.kind!=="grand")?`<span class="pv-tg" onclick="event.stopPropagation();pvToggleR('${v.id}','${escA(k)}')">${open?"▾":"▸"}</span> `:"";
+    const isG=it.kind==="grand"; const lblTxt= (it.vi!=null&&valsOnRows)?vLab(it.vi): isG?"Total": it.head&&valsOnRows?esc(String(n.label)): (it.kind==="foot"?`${esc(String(n.label))} · Total`:esc(String(n.label)));
+    const cfA=(!isG&&!(valsOnRows&&it.vi!=null)&&RF.length)?` data-k="${escA(String(n.label))}" onclick="pvCf('${v.id}','${escA(RF[ix(n)])}',${ix(n)},this,event)" style="cursor:pointer"`:"";
+    const rl=isG?"Total":(n.path.length>1?pathLbl(n):String(n.label));
+    let labels="";
+    if(nLab===1){ const pad=isG?0:(lvlView!=null?0:ix(n)*16)+((valsOnRows&&it.vi!=null)?16:0); labels=`<td class="pv-lbl" style="padding-left:${8+pad}px;${pRowHead(PI,rl)}"${cfA}>${(valsOnRows&&it.vi!=null)?"":tog}${lblTxt}</td>`; }
+    else { for(let c=0;c<RF.length;c++){ let t="";
+        if(valsOnRows&&it.vi!=null){ t=c===RF.length-1?vLab(it.vi):""; }
+        else if(isG){ t=c===0?"Total":""; }
+        else if(c<ix(n)){ t=(layout==="tabular"&&(v.repeatLabels||ri===0||!(rowItems[ri-1]&&rowItems[ri-1].node.path[c]===n.path[c])))?esc(n.path[c]):""; }
+        else if(c===ix(n)){ t=(tog+(it.kind==="foot"?`${esc(String(n.label))} · Total`:esc(String(n.label)))); }
+        labels+=`<td class="pv-lbl"${c===ix(n)?cfA:""}>${t}</td>`; } }
+    const rowCls=isG?"tot":(it.kind==="foot"||(it.kind==="head"&&show.sub)||(it.kind==="coll"))?`mx-sub pv-l${ix(n)}`:`pv-l${ix(n)}`;
+    let cells="";
+    colItems.forEach((c,ci)=>{ const vi=it.vi!=null?it.vi:c.vi; const tc=c.kind==="grand"?" tot totcol":c.kind==="sub"?" pv-csub":"";
+      const cl=c.kind==="grand"?"Total":(c.node.path.length>1?pathLbl(c.node):String(c.node.label));
+      const pA=paintAt(PI,rl,cl,ri+1,ci+1)+cellLineCss(LX,rl,cl);
+      if(it.head||vi==null||(it.kind==="head"&&!show.sub)){ cells+=`<td class="num${tc}" style="${pA}"></td>`; return; }
+      const x=disp(n,c.node,vi);
+      if(x==null){ cells+=`<td class="num${tc}" style="${pA}"></td>`; return; }
+      if(typeof x!=="number"){ cells+=`<td class="num${tc}" style="${pA}">${esc(x)}</td>`; return; }
+      const isT=isG||c.kind==="grand"||c.kind==="sub"; const cc={heat:pick(vi,"heat",n,c.node),bar:pick(vi,"bar",n,c.node),arrow:pick(vi,"arrow",n,c.node)};
+      const R=RNG[rkey(vi,n,c.node)]; const rng=R&&isFinite(R.mn)?R:null;
+      const Rc=resolveCell(x,fmtOfV(vi,n,c.node),cc,rng,{heat:!!(cc.heat&&rng&&!isT),bar:!!(cc.bar&&rng&&!isT)});
+      cells+=`<td class="num${tc}" style="${Rc.style}${pA}">${Rc.inner}</td>`; });
+    body+=`<tr class="${rowCls}">${labels}${cells}</tr>`; });
+  // ---- toolbar (levels)
+  let bar="";
+  if(RF.length>1){ const opt=`<option value="tree" ${lvlView==null?"selected":""}>Tree</option>`+RF.map((f,i)=>`<option value="${i}" ${lvlView===i?"selected":""}>Only ${esc(f)}</option>`).join("");
+    bar=`<div class="pv-bar" style="display:flex;gap:6px;margin-bottom:6px;align-items:center"><button class="sm" onclick="pvAll('${v.id}',true)">⊞ Expand all</button><button class="sm" onclick="pvAll('${v.id}',false)">⊟ Collapse all</button><button class="sm" onclick="pvNext('${v.id}')">▸ Next level</button><select class="sm" onchange="pvView('${v.id}',this.value)">${opt}</select></div>`; }
+  ms.rowLabels=rowItems.filter(i=>i.kind!=="grand").map(i=>i.node.path.length>1?pathLbl(i.node):String(i.node.label));
+  ms.colLabels=colItems.filter(i=>i.kind!=="grand").map(i=>i.node.path.length>1?pathLbl(i.node):String(i.node.label));
+  st._items={rowItems,colItems,val,disp,RF,CF,VALS,layout,valsOnRows,fmtOfV};
+  el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+typoCSS(v)
+    +`<div class="pv-box">${bar}<div class="tbl-wrap pv-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${TC.freeze?' totfreeze':''}"${BV.sty}><table class="dt mx pv pv-${layout}${BV.cls}${v.freezeCol?' frz1':''}"${totVars(v)}><thead>${thead}</thead><tbody>${body}</tbody></table></div></div>`;
+}
 
 // Fase 2 · barra de progreso x/N
 function progStart(n){ const b=$("bd-progbar"),t=$("bd-prog"); if(b){b.style.opacity="1";b.style.width="0%";} if(t){t.style.opacity="1";t.textContent="⟳ Cargando 0/"+n;} }
