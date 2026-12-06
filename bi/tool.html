@@ -2564,6 +2564,15 @@ function totCfg(v,hasRK){ const T=v&&v.tot;
   Object.entries(v.cols||{}).forEach(([k,cc])=>{ const r=_normRule(cc); if(r)rules[k]=r; });
   return {mode:hasRK?"sql":"calc", marker:"_rowkind", show:{grandRow:!!v.totals, grandCol:false, sub:true}, rules, freeze:v.totalsFreeze!==false, legacy:true}; }
 /* column config with the totals rule merged in (agg/num/den), so the table renderers keep one cc object per column */
+/* #166 step 3 · totals style layers: theme (CSS vars) › role (grandRow / grandCol / sub or sub[level]) › path ("row:Europe › Spain", "col:Q3").
+   v.tot.style = {grandRow:{…}, grandCol:{…}, sub:{…}|[{…},{…}], paths:{"row:<path>":{…},"col:<path>":{…}}}; each {bg,fg,bold,italic,size,border}.
+   Legacy totStyle / totRows / totCols are read the same way. A single cell keeps using manual paint (key "Row path|Col path"). */
+function totStyleCfg(v){ const T=v.tot&&v.tot.style; if(T)return T; const o={paths:{}}; const ts=v.totStyle||{};
+  if(ts.total){ o.grandRow=ts.total; o.grandCol=ts.total; } if(ts.sub)o.sub=ts.sub;
+  Object.entries(v.totRows||{}).forEach(([k,e])=>o.paths["row:"+k]=e); Object.entries(v.totCols||{}).forEach(([k,e])=>o.paths["col:"+k]=e); return o; }
+function totCss(o,side){ if(!o)return ""; let x=""; if(o.bg)x+="background:"+o.bg+" !important;"; if(o.fg)x+="color:"+o.fg+" !important;";
+  if(o.bold!=null)x+="font-weight:"+(o.bold?"700":"400")+";"; if(o.italic)x+="font-style:italic;"; if(o.size)x+="font-size:"+(/^[+-]/.test(String(o.size))?"calc(1em + "+(+o.size)+"px)":(+o.size)+"px")+";";
+  if(o.border)x+="border-"+(side==="col"?"left":"top")+":"+totBd(o.border,"#aab8c2")+" !important;"; return x; }
 function aggCfg(cols,TC){ const out={}; Object.keys(cols||{}).forEach(k=>out[k]=Object.assign({},cols[k])); Object.entries(TC.rules||{}).forEach(([k,r])=>{ out[k]=Object.assign(out[k]||{},{agg:r.rule,num:r.num,den:r.den}); }); return out; }
 // Agregación sobre un array de valores (para totales de fila/columna de matriz). wavg no aplica (usar SQL).
 function aggArr(arr,rule){ const v=arr.filter(x=>typeof x==="number"); if(!v.length)return null;
@@ -2771,7 +2780,7 @@ async function renderMatrix(v){ if(Array.isArray(v.rowFields)||Array.isArray(v.c
   const AF0=v.axisFmt||{}, AX0=v.fmtAxis||"off";
   const rtFmt=rw=>(AX0==="row"&&AF0[rw]&&AF0[rw].fmt)?AF0[rw].fmt:v.fmt;
   const ctFmt=c=>(AX0==="col"&&AF0[c]&&AF0[c].fmt)?AF0[c].fmt:v.fmt;
-  const st=MX_STATE[v.id]=MX_STATE[v.id]||{}; st.rowLabels=[...new Set(rows.map(r=>r.row))]; st.colLabels=[...new Set(rows.map(r=>r.col))]; st.rowFmt=dataFmt; const clickable=v.sortable!==false;
+  const st=MX_STATE[v.id]=MX_STATE[v.id]||{}; st.rowLabels=[...new Set(rows.map(r=>r.row))]; st.colLabels=[...new Set(rows.map(r=>r.col))]; st.rowFmt=dataFmt; st.sqlCols=Object.keys(rows[0]); const clickable=v.sortable!==false;
   const _TR=v.totRows, _TC=v.totCols, _cfgTot=!!(_TR||_TC), _nameTot=x=>/^total(es)?$/i.test(String(x));
   const _hasRK=!!(rows.length&&('_rowkind'in rows[0])); const _mxRK={}; if(_hasRK)rows.forEach(r=>{ const k=String(r._rowkind==null?"":r._rowkind).toLowerCase(); _mxRK[r.row]=k==="total"?"tot":(k==="subtotal"||k==="sub")?"sub":""; });
   const rowType=rw=> _hasRK ? (_mxRK[String(rw)]||"") : ((_TR?(String(rw) in _TR):_nameTot(rw))?"tot":"");
@@ -2891,7 +2900,7 @@ window.pvCf=(id,field,depth,el,ev)=>{ const v=CP().visuals.find(x=>x.id===id); i
 
 async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id);
   if(!rows.length){ el.innerHTML=`<div class="hint">No rows</div>`; return; }
-  const {RF,CF,VALS,layout,valsOnRows}=pvCfg(v); const st=pvSt(v.id); const ms=MX_STATE[v.id]=MX_STATE[v.id]||{};
+  const {RF,CF,VALS,layout,valsOnRows}=pvCfg(v); const st=pvSt(v.id); const ms=MX_STATE[v.id]=MX_STATE[v.id]||{}; ms.sqlCols=Object.keys(rows[0]);
   const marker=(v.tot&&v.tot.marker)||"_rowkind"; const hasMk=marker in rows[0];
   const TC=totCfg(v,hasMk); ms.totCfg=TC; const declared=TC.mode==="sql";
   const TL=v.tot&&v.tot.totalLabel?String(v.tot.totalLabel):null;   // optional: SQL that writes a label ('Total') instead of NULL for a grouped-away field
@@ -2952,10 +2961,14 @@ async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
     return base?x/base:null; };
   const fmtOfV=(vi,rn,cn)=>pct!=="none"?"pct":(pick(vi,"fmt",rn,cn)||v.fmt);
   const rkey=(vi,rn,cn)=>vi+"@"+Math.max(0,rn.depth)+(AXM==="row"?"#r"+String(rn.label):AXM==="col"?"#c"+String(cn.label):"");
-  const RNG={}; rowItems.forEach(it=>{ if(it.kind==="grand"||it.head)return; colItems.forEach(c=>{ if(c.kind==="grand"||c.kind==="sub")return; const vi=it.vi!=null?it.vi:c.vi; const x=disp(it.node,c.node,vi); if(typeof x!=="number")return;
+  const RNG={}; rowItems.forEach(it=>{ if(it.kind==="grand"||it.head||it.kind==="head"||it.kind==="coll"||it.kind==="foot")return; colItems.forEach(c=>{ if(c.kind==="grand"||c.kind==="sub")return; const vi=it.vi!=null?it.vi:c.vi; const x=disp(it.node,c.node,vi); if(typeof x!=="number")return;
       const k=rkey(vi,it.node,c.node); const r=RNG[k]||(RNG[k]={mn:Infinity,mx:-Infinity}); if(x<r.mn)r.mn=x; if(x>r.mx)r.mx=x; }); });
   const PI=paintIndex(v), BV=borderVars(v), LX=borderLines(v);
   const pathLbl=n=>n.path.join(" › ");
+  const TSt=totStyleCfg(v), TP=TSt.paths||{};
+  const subSty=d=>Array.isArray(TSt.sub)?(TSt.sub[d]||TSt.sub[TSt.sub.length-1]):TSt.sub;
+  const rowSty=(it,rl)=>{ let x=""; if(it.kind==="grand")x+=totCss(TSt.grandRow,"row"); else if(it.kind==="foot"||it.kind==="coll"||(it.kind==="head"&&show.sub))x+=totCss(subSty(Math.max(0,it.node.depth)),"row"); if(TP["row:"+rl])x+=totCss(TP["row:"+rl],"row"); return x; };
+  const colSty=(c,cl)=>{ let x=""; if(c.kind==="grand")x+=totCss(TSt.grandCol,"col"); else if(c.kind==="sub")x+=totCss(subSty(Math.max(0,c.node.depth)),"col"); if(TP["col:"+cl])x+=totCss(TP["col:"+cl],"col"); return x; };
   // ---- header
   const nLab=layout==="compact"||!RF.length?1:RF.length; const hdrLv=CF.length+((!valsOnRows&&VALS.length>1)||!CF.length?1:0);
   const vLab=vi=>esc(VALS[vi].label||VALS[vi].field);
@@ -2976,7 +2989,8 @@ async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
       const cls=`num${it.kind==="grand"?" tot totcol":it.kind==="sub"?" pv-csub":""}`;
       const cfA=(!isValRow&&it.kind!=="grand"&&it.kind!=="sub"&&L===it.node.depth&&CF.length&&(cfEmits(v,CF[L])||(L===0&&cfEmits(v,"col"))))?` data-k="${escA(String(it.node.label))}" onclick="cfCellClick('${v.id}','${escA(cfEmits(v,CF[L])?CF[L]:"col")}',this.dataset.k,event)"`:"";
       const srt=(leafHdr&&v.sortable!==false)?` onclick="pvSort('${v.id}','${escA(ck)}',${it.vi==null?"null":it.vi})" style="cursor:pointer"`:"";
-      tr+=`<th class="${cls}" colspan="${span}"${srt||cfA}>${tog}${txt}${leafHdr?arrow:""}</th>`; i+=span; }
+      const hs=(leafHdr||L===it.node.depth||it.kind==="grand")?colSty(it,it.kind==="grand"?"Total":(it.node.path.length>1?pathLbl(it.node):String(it.node.label))):"";
+      tr+=`<th class="${cls}" colspan="${span}"${hs?` style="${hs}"`:""}${srt||cfA}>${tog}${txt}${leafHdr?arrow:""}</th>`; i+=span; }
     thead+=`<tr>${tr}</tr>`; }
   // ---- body
   const ix=(n)=>n.depth<0?0:n.depth;
@@ -2987,23 +3001,23 @@ async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
     const cfA=(!isG&&!(valsOnRows&&it.vi!=null)&&RF.length)?` data-k="${escA(String(n.label))}" onclick="pvCf('${v.id}','${escA(RF[ix(n)])}',${ix(n)},this,event)" style="cursor:pointer"`:"";
     const rl=isG?"Total":(n.path.length>1?pathLbl(n):String(n.label));
     let labels="";
-    if(nLab===1){ const pad=isG?0:(lvlView!=null?0:ix(n)*16)+((valsOnRows&&it.vi!=null)?16:0); labels=`<td class="pv-lbl" style="padding-left:${8+pad}px;${pRowHead(PI,rl)}"${cfA}>${(valsOnRows&&it.vi!=null)?"":tog}${lblTxt}</td>`; }
+    if(nLab===1){ const pad=isG?0:(lvlView!=null?0:ix(n)*16)+((valsOnRows&&it.vi!=null)?16:0); labels=`<td class="pv-lbl" style="padding-left:${8+pad}px;${rowSty(it,rl)}${pRowHead(PI,rl)}"${cfA}>${(valsOnRows&&it.vi!=null)?"":tog}${lblTxt}</td>`; }
     else { for(let c=0;c<RF.length;c++){ let t="";
         if(valsOnRows&&it.vi!=null){ t=c===RF.length-1?vLab(it.vi):""; }
         else if(isG){ t=c===0?"Total":""; }
         else if(c<ix(n)){ t=(layout==="tabular"&&(v.repeatLabels||ri===0||!(rowItems[ri-1]&&rowItems[ri-1].node.path[c]===n.path[c])))?esc(n.path[c]):""; }
         else if(c===ix(n)){ t=(tog+(it.kind==="foot"?`${esc(String(n.label))} · Total`:esc(String(n.label)))); }
-        labels+=`<td class="pv-lbl"${c===ix(n)?cfA:""}>${t}</td>`; } }
+        labels+=`<td class="pv-lbl" style="${rowSty(it,rl)}"${c===ix(n)?cfA:""}>${t}</td>`; } }
     const rowCls=isG?"tot":(it.kind==="foot"||(it.kind==="head"&&show.sub)||(it.kind==="coll"))?`mx-sub pv-l${ix(n)}`:`pv-l${ix(n)}`;
     let cells="";
     colItems.forEach((c,ci)=>{ const vi=it.vi!=null?it.vi:c.vi; const tc=c.kind==="grand"?" tot totcol":c.kind==="sub"?" pv-csub":"";
       const cl=c.kind==="grand"?"Total":(c.node.path.length>1?pathLbl(c.node):String(c.node.label));
-      const pA=paintAt(PI,rl,cl,ri+1,ci+1)+cellLineCss(LX,rl,cl);
+      const pA=rowSty(it,rl)+colSty(c,cl)+paintAt(PI,rl,cl,ri+1,ci+1)+cellLineCss(LX,rl,cl);
       if(it.head||vi==null||(it.kind==="head"&&!show.sub)){ cells+=`<td class="num${tc}" style="${pA}"></td>`; return; }
       const x=disp(n,c.node,vi);
       if(x==null){ cells+=`<td class="num${tc}" style="${pA}"></td>`; return; }
       if(typeof x!=="number"){ cells+=`<td class="num${tc}" style="${pA}">${esc(x)}</td>`; return; }
-      const isT=isG||c.kind==="grand"||c.kind==="sub"; const cc={heat:pick(vi,"heat",n,c.node),bar:pick(vi,"bar",n,c.node),arrow:pick(vi,"arrow",n,c.node)};
+      const isT=isG||it.kind==="head"||it.kind==="coll"||it.kind==="foot"||c.kind==="grand"||c.kind==="sub"; const cc={heat:pick(vi,"heat",n,c.node),bar:pick(vi,"bar",n,c.node),arrow:pick(vi,"arrow",n,c.node)};
       const R=RNG[rkey(vi,n,c.node)]; const rng=R&&isFinite(R.mn)?R:null;
       const Rc=resolveCell(x,fmtOfV(vi,n,c.node),cc,rng,{heat:!!(cc.heat&&rng&&!isT),bar:!!(cc.bar&&rng&&!isT)});
       cells+=`<td class="num${tc}" style="${Rc.style}${pA}">${Rc.inner}</td>`; });
@@ -3622,7 +3636,69 @@ function fmtTable(v,id){ return `
         <div class="hint">Agrupa la tabla por estas columnas en orden, plegable con ▸/▾ (subtotales en columnas aditivas). La última es la hoja; las columnas de nivel dejan de mostrarse como columnas de valor. Vacío = tabla plana.</div></div>
     </div>`; }
 /* Entrada única del editor de formato de rejilla; C3+ fusionan aquí las secciones compartidas. */
-function fmtGrid(v,id){ const base = v.type==="matrix" ? fmtMatrix(v) : fmtTable(v,id); return base + secPaint(v) + secBorders(v); }
+/* ── #166 step 4 · editor: Structure (fields) + Totals for matrices with levels ─────────────────────────── */
+function pvSqlCols(v){ const s=(MX_STATE[v.id]||{}); return s.sqlCols||[]; }
+function pvColOpts(cols,cur){ return `<option value="">—</option>`+cols.map(c=>`<option value="${escA(c)}" ${c===cur?"selected":""}>${esc(c)}</option>`).join(""); }
+function secPivot(v){ const on=Array.isArray(v.rowFields)||Array.isArray(v.colFields); const cols=pvSqlCols(v);
+  const rf=on?(v.rowFields||[]):["row"], cf=on?(v.colFields||[]):["col"]; const vals=on?(v.values||[]):[{field:"v"}];
+  const lay=v.layout||"compact";
+  return `<div class="sec"><div class="sech">Structure · levels</div>
+    <label class="fxrow2"><input type="checkbox" id="pv_on" ${on?"checked":""} onchange="var b=document.getElementById('pv_box');if(b)b.style.display=this.checked?'':'none'"> Build the matrix from fields (row levels, column levels, values)</label>
+    <div id="pv_box" style="${on?"":"display:none"};margin-top:6px">
+      <div class="row"><div><label>Row fields · one per line, top level first</label><textarea id="pv_rf" class="fxjson" style="min-height:52px;width:100%">${esc(rf.join("\n"))}</textarea></div>
+        <div><label>Column fields · one per line</label><textarea id="pv_cf" class="fxjson" style="min-height:52px;width:100%">${esc(cf.join("\n"))}</textarea></div></div>
+      <div style="margin-top:6px"><label>Values · one per line: <code>field | label</code></label><textarea id="pv_vals" class="fxjson" style="min-height:52px;width:100%">${esc(vals.map(x=>(typeof x==="string"?x:(x.field+(x.label?" | "+x.label:"")))).join("\n"))}</textarea></div>
+      <div class="row" style="margin-top:6px">
+        <div><label>Layout</label><select id="pv_layout">${[["compact","Compact (one label column)"],["outline","Outline (one column per level)"],["tabular","Tabular (subtotal below the group)"]].map(([k,l])=>`<option value="${k}" ${lay===k?"selected":""}>${l}</option>`).join("")}</select></div>
+        <div><label>Values on</label><select id="pv_von"><option value="cols" ${v.valuesOn!=="rows"?"selected":""}>Columns</option><option value="rows" ${v.valuesOn==="rows"?"selected":""}>Rows</option></select></div>
+        <div><label>Row levels open at start</label><input id="pv_or" type="text" value="${v.openRows==null?0:v.openRows}"></div>
+        <div><label>Column levels open</label><input id="pv_oc" type="text" value="${v.openCols==null?"":v.openCols}" placeholder="all"></div></div>
+      <div class="row" style="margin-top:6px"><div><label>Corner label</label><input id="pv_corner" type="text" value="${escA(v.cornerLabel==null?"":v.cornerLabel)}" placeholder="row field names"></div>
+        <div><label class="fxrow2" style="margin-top:18px"><input type="checkbox" id="pv_rep" ${v.repeatLabels?"checked":""}> Repeat parent labels (tabular)</label></div></div>
+      <div class="hint" style="margin-top:4px">The SQL returns the deepest grain; every level is computed by the engine with the totals rules below. ${cols.length?`SQL columns: ${cols.map(c=>`<code>${esc(c)}</code>`).join(" ")}`:"Draw the visual once to list its SQL columns."}</div>
+    </div></div>`; }
+function secPivotTot(v){ if(!(Array.isArray(v.rowFields)||Array.isArray(v.colFields)))return "";
+  const T=v.tot||{}; const sh=T.show||{}; const mode=T.mode==="sql"?"sql":"calc"; const cols=pvSqlCols(v);
+  const vals=(v.values||[]).map(x=>typeof x==="string"?x:x.field); const fields=[...new Set(vals.concat(Object.keys(T.rules||{})))];
+  const R=T.rules||{}; const ST=T.style||{}; const gr=ST.grandRow||{}, sb=(Array.isArray(ST.sub)?ST.sub[0]:ST.sub)||{};
+  const ruleSel=(f,r)=>`<select class="pt-rule">${[["","Auto (sum numbers)"],["sum","Sum"],["ratio","Ratio (num ÷ den)"],["avg","Average of detail rows"],["median","Median"],["min","Min"],["max","Max"],["none","None"]].map(([k,l])=>`<option value="${k}" ${((r&&r.rule)||"")===k?"selected":""}>${l}</option>`).join("")}</select>`;
+  return `<div class="sec"><div class="sech">Totals</div>
+    <div class="row"><div><label>Totals come from</label><select id="pt_mode" onchange="var c=document.getElementById('pt_calc'),d=document.getElementById('pt_decl');if(c)c.style.display=this.value==='calc'?'':'none';if(d)d.style.display=this.value==='sql'?'':'none'"><option value="calc" ${mode==="calc"?"selected":""}>Calculated (rules)</option><option value="sql" ${mode==="sql"?"selected":""}>Declared in SQL</option></select></div></div>
+    <div class="optbox" style="margin-top:6px"><label class="fxrow2"><input type="checkbox" id="pt_gr" ${sh.grandRow!==false?"checked":""}> Grand total row</label><label class="fxrow2"><input type="checkbox" id="pt_gc" ${sh.grandCol!==false?"checked":""}> Grand total column</label><label class="fxrow2"><input type="checkbox" id="pt_sub" ${sh.sub!==false?"checked":""}> Subtotals</label>
+      <label class="fxrow2"><input type="checkbox" id="pt_frz" ${T.freeze!==false?"checked":""}> Freeze totals</label><label class="fxrow2"><input type="checkbox" id="pt_top" ${T.grandRowPos==="top"?"checked":""}> Grand total row on top</label><label class="fxrow2"><input type="checkbox" id="pt_left" ${T.grandColPos==="left"?"checked":""}> Grand total column on the left</label></div>
+    <div id="pt_calc" style="${mode==="calc"?"":"display:none"};margin-top:6px"><label>Rule per value</label>
+      <div id="pt_rules">${fields.map(f=>{ const r=R[f]||{}; return `<div class="pt-row" data-f="${escA(f)}" style="display:flex;gap:6px;align-items:center;margin-bottom:4px;flex-wrap:wrap"><span style="min-width:120px;font-weight:600">${esc(f)}</span>${ruleSel(f,r)}<select class="pt-num" title="numerator">${pvColOpts(cols,r.num)}</select> ÷ <select class="pt-den" title="denominator">${pvColOpts(cols,r.den)}</select></div>`; }).join("")||`<div class="hint">Add values in Structure first.</div>`}</div>
+      <div class="hint">Ratio = Σ numerator ÷ Σ denominator over the detail rows of each group (any SQL column, shown or not). Average = of the detail rows. A distinct count or a capacity repeated across a dimension needs Declared.</div></div>
+    <div id="pt_decl" style="${mode==="sql"?"":"display:none"};margin-top:6px"><div class="row"><div><label>Marker column</label><input id="pt_mk" type="text" value="${escA(T.marker||"_rowkind")}"></div><div><label>Label used for a grouped-away field (optional)</label><input id="pt_tl" type="text" value="${escA(T.totalLabel||"")}" placeholder="empty = NULL / ''"></div></div>
+      <div class="hint">The SQL returns one extra row per group (GROUPING SETS): marker set, grouped-away fields empty. If a result filter targets a column, that column must be filled in every total row. A group without its row shows blank.</div></div>
+    <div style="margin-top:8px"><label>Style</label>
+      <div class="row"><div><label>Grand total · background</label><input type="color" id="pt_gbg" value="${gr.bg||"#e9eff5"}"><label class="fxrow2"><input type="checkbox" id="pt_gbgon" ${gr.bg?"checked":""}>use</label></div>
+        <div><label class="fxrow2"><input type="checkbox" id="pt_gb" ${gr.bold!==false?"checked":""}> bold</label></div>
+        <div><label>Subtotals · background</label><input type="color" id="pt_sbg" value="${sb.bg||"#f3f6f8"}"><label class="fxrow2"><input type="checkbox" id="pt_sbgon" ${sb.bg?"checked":""}>use</label></div>
+        <div><label class="fxrow2"><input type="checkbox" id="pt_sb" ${sb.bold!==false?"checked":""}> bold</label><label class="fxrow2"><input type="checkbox" id="pt_si" ${sb.italic?"checked":""}> italic</label></div></div>
+      <div class="hint">A specific row or column: <code>tot.style.paths["row:Europe › Spain"]</code> in the JSON; a single cell: manual paint with <code>Row path|Column path</code>.</div></div>
+  </div>`; }
+function readPivot(v){ const on=$("pv_on"); if(!on)return;
+  if(!on.checked){ ["rowFields","colFields","values","layout","valuesOn","openRows","openCols","repeatLabels","cornerLabel"].forEach(k=>delete v[k]); return; }
+  const lines=id=>($(id).value||"").split("\n").map(s=>s.trim()).filter(Boolean);
+  v.rowFields=lines("pv_rf"); v.colFields=lines("pv_cf");
+  v.values=lines("pv_vals").map(l=>{ const [f,lab]=l.split("|").map(s=>s.trim()); const old=(v.values||[]).find(x=>(typeof x==="string"?x:x.field)===f); const o=Object.assign({},typeof old==="object"?old:{},{field:f}); if(lab)o.label=lab; else delete o.label; return o; });
+  v.layout=$("pv_layout").value; v.valuesOn=$("pv_von").value==="rows"?"rows":undefined;
+  const or=parseInt($("pv_or").value,10); v.openRows=isNaN(or)?0:or; const oc=parseInt($("pv_oc").value,10); if(isNaN(oc))delete v.openCols; else v.openCols=oc;
+  v.repeatLabels=$("pv_rep").checked||undefined; const cl=$("pv_corner").value; if(cl!=="")v.cornerLabel=cl; else delete v.cornerLabel;
+  if(PV_STATE[v.id]){ PV_STATE[v.id].openR=null; PV_STATE[v.id].openC=null; }
+  if(!$("pt_mode"))return;   // Totals section appears once the visual is in fields mode (reopen the editor)
+  const T=Object.assign({},v.tot||{}); T.mode=$("pt_mode").value==="sql"?"sql":"calc";
+  T.show={grandRow:$("pt_gr").checked,grandCol:$("pt_gc").checked,sub:$("pt_sub").checked}; T.freeze=$("pt_frz").checked;
+  if($("pt_top").checked)T.grandRowPos="top"; else delete T.grandRowPos; if($("pt_left").checked)T.grandColPos="left"; else delete T.grandColPos;
+  T.marker=($("pt_mk").value||"_rowkind").trim(); const tl=$("pt_tl").value.trim(); if(tl)T.totalLabel=tl; else delete T.totalLabel;
+  const rules={}; document.querySelectorAll("#pt_rules .pt-row").forEach(r=>{ const f=r.getAttribute("data-f"); const rule=r.querySelector(".pt-rule").value; if(!rule)return; const o={rule}; if(rule==="ratio"){ o.num=r.querySelector(".pt-num").value||null; o.den=r.querySelector(".pt-den").value||null; } rules[f]=o; });
+  T.rules=rules;
+  const st=Object.assign({},T.style||{}); st.grandRow=Object.assign({},st.grandRow||{},{bold:$("pt_gb").checked}); if($("pt_gbgon").checked)st.grandRow.bg=$("pt_gbg").value; else delete st.grandRow.bg; st.grandCol=Object.assign({},st.grandRow);
+  const sb=Object.assign({},(Array.isArray(st.sub)?st.sub[0]:st.sub)||{},{bold:$("pt_sb").checked,italic:$("pt_si").checked||undefined}); if($("pt_sbgon").checked)sb.bg=$("pt_sbg").value; else delete sb.bg; st.sub=sb;
+  T.style=st; v.tot=T; }
+
+function fmtGrid(v,id){ const base = v.type==="matrix" ? (secPivot(v)+secPivotTot(v)+fmtMatrix(v)) : fmtTable(v,id); return base + secPaint(v) + secBorders(v); }
 function groupCtrl(v){ return CP().visuals.find(x=>x.type==="metricgroup"&&(x.id===v.group||(x.targets||[]).includes(v.id)))||null; }
 function mfRowHTML(c,hb){ c=c||{}; const heatBar=hb?`${heatCtrlHTML("mf-heat",c.heat,74)}<label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-bar" ${c.bar?"checked":""}>bar</label><label class="fxrow2" style="white-space:nowrap;margin:0;flex:0 0 auto"><input type="checkbox" class="mf-arrow" ${c.arrow?"checked":""}>▲▼</label>`:"";
   return `<div class="mfmt-row" data-cid="${escA(c.id||"")}" style="display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--border);flex-wrap:nowrap"><span style="flex:1 1 auto;min-width:120px;font-size:12.5px;font-weight:600;color:var(--teal-d)">${esc(c.label||c.id||"")}</span>${fmtComposerHTML(c.fmt)}${heatBar}</div>`; }
@@ -3763,7 +3839,7 @@ function readTable(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=r
   if($("e_topn")){ const t=$("e_topn").value.trim(); if(!t)delete v.topN; else{ try{v.topN=JSON.parse(t);}catch(e){if(!LIVE)alert("Top-N: JSON inválido.\n"+e.message);} } }
   if($("e_rowlevels")){ const t=$("e_rowlevels").value.split("\n").map(s=>s.trim()).filter(Boolean); if(t.length)v.rowLevels=t; else delete v.rowLevels; }
   if(document.querySelector(".fxlist"))readFx(v); }
-function readMatrix(v){ readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=readFmtComposer(_fb,true); else if($("e_fmt"))v.fmt=$("e_fmt").value; if($("e_sql")&&!LIVE)commitSQLText(v,$("e_sql").value);
+function readMatrix(v){ readPivot(v); readMetricFmts(); const _fb=$("e_fmtbox"); if(_fb)v.fmt=readFmtComposer(_fb,true); else if($("e_fmt"))v.fmt=$("e_fmt").value; if($("e_sql")&&!LIVE)commitSQLText(v,$("e_sql").value);
   if($("e_mpct"))v.pct=$("e_mpct").value; if($("e_heat")){ const hv=$("e_heat").value; v.heat = hv==="__c" ? (($("e_heatc")&&$("e_heatc").value)||undefined) : (hv||undefined); } if($("e_mbar"))v.bar=$("e_mbar").value==="1"; if($("e_sortrows"))v.sortRows=$("e_sortrows").value;
   if($("e_zebra"))v.zebra=$("e_zebra").checked; if($("e_sticky"))v.sticky=$("e_sticky").checked; if($("e_totfreeze"))v.totalsFreeze=$("e_totfreeze").checked; if($("e_autoh")){v.autoHeight=$("e_autoh").checked;var _mn=parseInt(($("e_minh")||{}).value),_mx=parseInt(($("e_maxh")||{}).value);v.minH=isNaN(_mn)?undefined:_mn;v.maxH=isNaN(_mx)?undefined:_mx;}
   if($("e_autototal")){ const t=$("e_autototal").value; v.autoTotal=t==="off"?false:t==="both"?true:t; }
