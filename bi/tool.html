@@ -2538,11 +2538,29 @@ function _aggCol(rowsArr,c,isNum,cc){
     case "max":    return nums.length? Math.max(...nums) : null;
     case "min":    return nums.length? Math.min(...nums) : null;
     case "median": { if(!nums.length)return null; const s=[...nums].sort((a,b)=>a-b); const m=Math.floor(s.length/2); return s.length%2? s[m] : (s[m-1]+s[m])/2; }
+    case "ratio":
     case "wavg":   { const n=cc.num,d=cc.den; if(!n||!d)return null; const sd=sumOf(d); return sd? sumOf(n)/sd : null; }
     default:       return sumOf(c); // sum
   }
 }
 function _subtot(rowsArr,c,isNum,cc){ return _aggCol(rowsArr,c,isNum,cc); }
+/* #166 step 1 · totals config. v.tot = { mode:"calc"|"sql", marker, show:{grandRow,grandCol,sub}, rules:{<column|label|"v">:{rule,num,den}},
+   rulesByChip:{<chipId>:{…}}, freeze }. Rules: sum · ratio (Σnum ÷ Σden) · avg (of the detail rows) · median · min · max · none.
+   Without v.tot the legacy keys are translated at load (totals, autoTotal, cols[].agg, axisFmt[].agg, totalsFreeze, _rowkind);
+   nothing is written back, so old reports render exactly as before. No metric name lives in the engine. */
+function _normRule(o){ if(!o)return null; let r=o.rule||o.agg; if(!r)return null; if(r==="wavg")r="ratio"; return {rule:r,num:o.num||null,den:o.den||null}; }
+function totCfg(v,hasRK){ const T=v&&v.tot;
+  if(T){ const rules={}; const add=o=>Object.keys(o||{}).forEach(k=>{ const r=_normRule(o[k]); if(r)rules[k]=r; else delete rules[k]; });
+    add(T.rules); const g=metricGroupOf(v); if(g&&g.selected&&T.rulesByChip)add(T.rulesByChip[g.selected]);
+    const sh=T.show||{}; return {mode:T.mode==="sql"?"sql":"calc", marker:T.marker||"_rowkind", show:{grandRow:sh.grandRow!==false, grandCol:v.type==="matrix"&&sh.grandCol!==false, sub:sh.sub!==false}, rules, freeze:T.freeze!==false, legacy:false}; }
+  const rules={};
+  if(v.type==="matrix"){ const at=v.autoTotal, on=at!==false; const AF=v.axisFmt||{};
+    if(v.fmtAxis==="row"||v.fmtAxis==="col")Object.keys(AF).forEach(k=>{ const r=_normRule(AF[k]); if(r)rules[k]=r; });
+    return {mode:hasRK?"sql":"calc", marker:"_rowkind", show:{grandRow:on&&at!=="col", grandCol:on&&at!=="row", sub:true}, rules, freeze:v.totalsFreeze!==false, legacy:true}; }
+  Object.entries(v.cols||{}).forEach(([k,cc])=>{ const r=_normRule(cc); if(r)rules[k]=r; });
+  return {mode:hasRK?"sql":"calc", marker:"_rowkind", show:{grandRow:!!v.totals, grandCol:false, sub:true}, rules, freeze:v.totalsFreeze!==false, legacy:true}; }
+/* column config with the totals rule merged in (agg/num/den), so the table renderers keep one cc object per column */
+function aggCfg(cols,TC){ const out={}; Object.keys(cols||{}).forEach(k=>out[k]=Object.assign({},cols[k])); Object.entries(TC.rules||{}).forEach(([k,r])=>{ out[k]=Object.assign(out[k]||{},{agg:r.rule,num:r.num,den:r.den}); }); return out; }
 // Agregación sobre un array de valores (para totales de fila/columna de matriz). wavg no aplica (usar SQL).
 function aggArr(arr,rule){ const v=arr.filter(x=>typeof x==="number"); if(!v.length)return null;
   switch(rule){ case "none": case "wavg": return null;
@@ -2695,7 +2713,7 @@ function renderHierLeafOnly(v,rows,cfg,st,el,isNum,fmtOf,leafLabel,valueCols){
 async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id); if(!rows.length){el.innerHTML=`<div class="hint">No rows</div>`;return;}
   let allCols=Object.keys(rows[0]); if(Array.isArray(v.colOrder)&&v.colOrder.length){ const ix=c=>{const i=v.colOrder.indexOf(c);return i<0?1e6:i;}; allCols=allCols.map((c,i)=>[c,i]).sort((a,b)=>(ix(a[0])-ix(b[0]))||(a[1]-b[1])).map(x=>x[0]); }   // #148 · orden de columnas (jsonb lo reordena)
   const hasRK=allCols.includes("_rowkind"); const cols=allCols.filter(c=>c!=="_rowkind"); COLORDER[v.id]=cols; const isNum=c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number");
-  const cfg=v.cols||{}; const st=TBL_STATE[v.id]=TBL_STATE[v.id]||{};
+  const TCt=totCfg(v,hasRK); const cfg=aggCfg(v.cols||{},TCt); const st=TBL_STATE[v.id]=TBL_STATE[v.id]||{}; st.totCfg=TCt;   // #166 step 1
   const visCols=cols.filter((c,i)=>i===0||!(cfg[c]&&cfg[c].hidden));   // #109 · ocultar columnas (nunca la 1ª etiqueta)
   const colSty=c=>{ const cc=cfg[c]||{}; let s=""; if(cc.align)s+="text-align:"+cc.align+";"; if(cc.fontSize)s+="font-size:"+(+cc.fontSize)+"px;"; if(cc.font)s+="font-family:"+cc.font+";"; return s; };   // #108/#109 · tipografía y alineación por columna
   // fila de total/subtotal: por marcador _rowkind de la SQL, o por nombre de la 1ª columna como fallback
@@ -2731,9 +2749,9 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
       else { inner=esc(val); style=tis; if(v.arrowColor&&typeof val==="string"){ const t=val.trim(); if(/^▲/.test(t))inner=`<span style="color:var(--k-pos,#2F7A34);font-weight:600">${inner}</span>`; else if(/^▼/.test(t))inner=`<span style="color:var(--k-neg,#b4322a);font-weight:600">${inner}</span>`; } }   // #145
       style+=paintAt(PI,rowLabel,c,di+1,ci)+(ci===0?pRowHead(PI,rowLabel):"")+cellLineCss(LX,rowLabel,c)+colSty(c);
       return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("")}</tr>`; }).join("");
-  let totals=""; if(v.totals&&!hasRK){ totals=`<tr class="tbl-tot">${visCols.map((c,i)=>{ if(i===0)return `<td>Total</td>`; const cc=cfg[c]||{}; const s=_aggCol(data,c,isNum,cc); return `<td class="num" style="${colSty(c)}">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
+  let totals=""; if(TCt.show.grandRow&&TCt.mode==="calc"&&!hasRK){ totals=`<tr class="tbl-tot">${visCols.map((c,i)=>{ if(i===0)return `<td>Total</td>`; const cc=cfg[c]||{}; const s=_aggCol(data,c,isNum,cc); return `<td class="num" style="${colSty(c)}">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
   let pager=""; if(ps>0&&total>ps){ const pages=Math.ceil(total/ps); pager=`<div class="tbl-pager">${page>0?`<button class="sm" onclick="tblPage('${v.id}',${page-1})">‹</button>`:""}<span>${page+1} / ${pages} · ${total} rows</span>${page<pages-1?`<button class="sm" onclick="tblPage('${v.id}',${page+1})">›</button>`:""}</div>`; }
-  el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+typoCSS(v)+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${(v.totals&&v.totalsFreeze!==false)?' totfreeze':''}"${BV.sty}><table class="dt${BV.cls}${v.freezeCol?' frz1':''}"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>${pager}`; }
+  el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+typoCSS(v)+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${((totals||totRowsSQL.length)&&TCt.freeze)?' totfreeze':''}"${BV.sty}><table class="dt${BV.cls}${v.freezeCol?' frz1':''}"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>${pager}`; }
 window.tblDetect=async id=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; try{ const rows=await q(applyWhere(v.sql)); if(!rows.length){alert("La query no devuelve filas.");return;} const cols=Object.keys(rows[0]); const num=cols.filter(c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number")); const sk=Object.assign({},v.cols||{}); num.forEach(c=>{ if(!sk[c])sk[c]={fmt:v.fmt||"num"}; }); $("e_cols").value=JSON.stringify(sk,null,2); }catch(e){ alert("No pude detectar columnas: "+e.message); } };
 /* Orden interactivo de matriz (cliente, por sesión): filas por columna, columnas por fila, reset.
    Tri-estado: desc → asc → sin orden (vuelve al orden del SQL / colOrd). */
@@ -2744,19 +2762,8 @@ window.mxReset=id=>{ const st=MX_STATE[id]=MX_STATE[id]||{}; st.rowSort=null; st
 async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id); if(!rows.length){el.innerHTML=`<div class="hint">No rows</div>`;return;}
   let rowvals=[...new Set(rows.map(r=>r.row))]; let colvals=[...new Set(rows.map(r=>r.col))]; const _CO=('colOrd'in rows[0])?'colOrd':('colord'in rows[0])?'colord':null; if(_CO){const om={};rows.forEach(r=>om[r.col]=+r[_CO]);colvals.sort((a,b)=>om[a]-om[b]);}   // #146 · Postgres baja a minúsculas el alias sin comillas (colOrd → colord)
   const _RO=('rowOrd'in rows[0])?'rowOrd':('roword'in rows[0])?'roword':null; if(_RO){const om={};rows.forEach(r=>om[r.row]=+r[_RO]);rowvals.sort((a,b)=>om[a]-om[b]);}
-  const cell={}; rows.forEach(r=>cell[r.row+"||"+r.col]=+r.v||0); const colTot={},rowTot={}; let grand=0; rowvals.forEach(r=>rowTot[r]=0); colvals.forEach(c=>colTot[c]=0); rows.forEach(r=>{rowTot[r.row]+=(+r.v||0);colTot[r.col]+=(+r.v||0);grand+=(+r.v||0);});
   const dataFmt={}, dataArrow={}; rows.forEach(r=>{ if(r.fmt!=null)dataFmt[r.row]=r.fmt; if(r.arrow!=null)dataArrow[r.row]=(r.arrow===true||r.arrow==="true"||r.arrow===1||r.arrow==="1"); });
-  const showTot = v.autoTotal!==false;   // total propio; apágalo para tablas con total desde el SQL
-  const totCol = showTot&&v.autoTotal!=="row", totRow = showTot&&v.autoTotal!=="col";   // #144 · Total solo en columna, solo en fila, o ambos
-  // totales de display con la regla por eje (rowTot/colTot siguen siendo SUMA para pct/orden)
   const AF0=v.axisFmt||{}, AX0=v.fmtAxis||"off";
-  const rowTotD={}, colTotD={};
-  rowvals.forEach(rw=>{ const m=(AX0==="row"&&AF0[rw])?AF0[rw]:null; const rule=(m&&m.agg)?m.agg:"sum";
-    if(rule==="wavg"&&m&&m.num&&m.den){ let sn=0,sd=0; rows.forEach(r=>{ if(r.row===rw){ sn+=(+r[m.num]||0); sd+=(+r[m.den]||0); } }); rowTotD[rw]=sd?sn/sd:null; }
-    else rowTotD[rw]=rule==="sum"?rowTot[rw]:aggArr(colvals.map(c=>{const k=rw+"||"+c;return (k in cell)?cell[k]:null;}),rule); });
-  colvals.forEach(c=>{ const m=(AX0==="col"&&AF0[c])?AF0[c]:null; const rule=(m&&m.agg)?m.agg:"sum";
-    if(rule==="wavg"&&m&&m.num&&m.den){ let sn=0,sd=0; rows.forEach(r=>{ if(r.col===c){ sn+=(+r[m.num]||0); sd+=(+r[m.den]||0); } }); colTotD[c]=sd?sn/sd:null; }
-    else colTotD[c]=rule==="sum"?colTot[c]:aggArr(rowvals.map(rw=>{const k=rw+"||"+c;return (k in cell)?cell[k]:null;}),rule); });
   const rtFmt=rw=>(AX0==="row"&&AF0[rw]&&AF0[rw].fmt)?AF0[rw].fmt:v.fmt;
   const ctFmt=c=>(AX0==="col"&&AF0[c]&&AF0[c].fmt)?AF0[c].fmt:v.fmt;
   const st=MX_STATE[v.id]=MX_STATE[v.id]||{}; st.rowLabels=[...new Set(rows.map(r=>r.row))]; st.colLabels=[...new Set(rows.map(r=>r.col))]; st.rowFmt=dataFmt; const clickable=v.sortable!==false;
@@ -2764,6 +2771,28 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
   const _hasRK=!!(rows.length&&('_rowkind'in rows[0])); const _mxRK={}; if(_hasRK)rows.forEach(r=>{ const k=String(r._rowkind==null?"":r._rowkind).toLowerCase(); _mxRK[r.row]=k==="total"?"tot":(k==="subtotal"||k==="sub")?"sub":""; });
   const rowType=rw=> _hasRK ? (_mxRK[String(rw)]||"") : ((_TR?(String(rw) in _TR):_nameTot(rw))?"tot":"");
   const isTotCol=c=> _TC ? (String(c) in _TC) : _nameTot(c); const isTotRow=rw=> !!rowType(rw);
+  // #166 step 1 · totals engine. Detail cells only (SQL total rows / columns never count twice); the rule of each
+  // row / column / value comes from totCfg (v.tot, or the legacy keys translated at load).
+  const TC=totCfg(v,_hasRK); st.totCfg=TC;
+  const cell={}; rows.forEach(r=>cell[r.row+"||"+r.col]=+r.v||0);
+  const isDet=r=>!isTotRow(r.row)&&!isTotCol(r.col);
+  const colTot={},rowTot={}; let grand=0; rowvals.forEach(r=>rowTot[r]=0); colvals.forEach(c=>colTot[c]=0);
+  rows.forEach(r=>{ const x=+r.v||0; if(!isTotCol(r.col))rowTot[r.row]+=x; if(!isTotRow(r.row))colTot[r.col]+=x; if(isDet(r))grand+=x; });
+  const totCol=TC.show.grandCol, totRow=TC.show.grandRow;   // #144 · Total only as column, only as row, both, or none
+  const ruleOf=k=>TC.rules[k]||TC.rules.v||{rule:"sum"};
+  const aggBy=(rule,sel,cellsOf)=>{ const R=rule.rule;
+    if(R==="ratio"){ if(!rule.num||!rule.den)return null; let sn=0,sd=0; rows.forEach(r=>{ if(sel(r)){ sn+=(+r[rule.num]||0); sd+=(+r[rule.den]||0); } }); return sd?sn/sd:null; }
+    if(R==="sum"){ let t=0; rows.forEach(r=>{ if(sel(r))t+=(+r.v||0); }); return t; }
+    return aggArr(cellsOf(),R); };
+  const rowTotD={}, colTotD={};
+  rowvals.forEach(rw=>{ rowTotD[rw]=aggBy(ruleOf(rw),r=>r.row===rw&&!isTotCol(r.col),()=>colvals.filter(c=>!isTotCol(c)).map(c=>{const k=rw+"||"+c;return (k in cell)?cell[k]:null;})); });
+  colvals.forEach(c=>{ colTotD[c]=aggBy(ruleOf(c),r=>r.col===c&&!isTotRow(r.row),()=>rowvals.filter(rw=>!isTotRow(rw)).map(rw=>{const k=rw+"||"+c;return (k in cell)?cell[k]:null;})); });
+  const grandD=aggBy(TC.rules.v||{rule:"sum"},isDet,()=>rows.filter(isDet).map(r=>+r.v||0));
+  // % of row / column / total: the base is the SQL total cell when the SQL declares it, else the rule-based total
+  const _totColK=colvals.find(isTotCol), _totRowK=rowvals.find(isTotRow);
+  const pctBaseRow=rw=> (_totColK!=null&&((rw+"||"+_totColK) in cell))?cell[rw+"||"+_totColK]:rowTotD[rw];
+  const pctBaseCol=c=> (_totRowK!=null&&((_totRowK+"||"+c) in cell))?cell[_totRowK+"||"+c]:colTotD[c];
+  const pctBaseAll=()=> (_totColK!=null&&_totRowK!=null&&((_totRowK+"||"+_totColK) in cell))?cell[_totRowK+"||"+_totColK]:grandD;
   const totStyFor=(rw,c)=>{ let o=null; if(_TR&&(String(rw) in _TR))o=Object.assign({},_TR[String(rw)]); if(_TC&&(String(c) in _TC))o=Object.assign(o||{},_TC[String(c)]); return o; };
   const totInline=totInlineStyle;   // C3: extraído a scope de módulo (lo comparte la tabla)
   const _rowOrig=rowvals.slice(), _colOrig=colvals.slice();   // #166 step 0 · order before any sort, to pin total rows/columns
@@ -2778,7 +2807,7 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
   const _g=metricGroupOf(v); const _chip=_g&&(_g.chips||[]).find(c=>c.id===_g.selected);
   const _heat=(_chip&&('heat' in _chip))?_chip.heat:v.heat; const _bar=(_chip&&('bar' in _chip))?_chip.bar:v.bar; const _arrow=(_chip&&('arrow' in _chip))?_chip.arrow:v.arrow;
   const AX=v.fmtAxis||"off"; const AF=v.axisFmt||{};   // formato por eje: 'off' | 'row' | 'col'
-  const disp=(rw,c)=>{ const key=rw+"||"+c; if(!(key in cell))return null; const raw=cell[key]; if(pct==="row")return rowTot[rw]?raw/rowTot[rw]:0; if(pct==="col")return colTot[c]?raw/colTot[c]:0; if(pct==="total")return grand?raw/grand:0; return raw; };
+  const disp=(rw,c)=>{ const key=rw+"||"+c; if(!(key in cell))return null; const raw=cell[key]; if(pct==="row"){ const b=pctBaseRow(rw); return b?raw/b:0; } if(pct==="col"){ const b=pctBaseCol(c); return b?raw/b:0; } if(pct==="total"){ const b=pctBaseAll(); return b?raw/b:0; } return raw; };
   // formato/heat/barra/flecha resueltos por celda según el eje elegido (editor manda; si no, el dato; si no, global)
   const fmtFor=(rw,c)=>{ if(pct!=="none")return {fmt:"pct",heat:_heat,bar:_bar,arrow:_arrow};
     if(AX==="row"){ const m=AF[rw]||{}; return {fmt:m.fmt||dataFmt[rw]||v.fmt, heat:('heat'in m)?m.heat:_heat, bar:('bar'in m)?m.bar:_bar, arrow:('arrow'in m)?m.arrow:(dataArrow[rw]!=null?dataArrow[rw]:_arrow)}; }
@@ -2808,9 +2837,9 @@ async function renderMatrix(v){ const rows=await q(applyRF(applyWhere(effSQL(v),
     if(cfEmits(v,"row")&&!isTotRow(rw))return `<td class="${tc.trim()}" style="cursor:pointer;${prh}" title="Filter by this row" onclick="cfCellClick('${v.id}','row','${cp(rw)}',event)">${esc(rw)}<span class="mx-sort" title="Sort columns by this row" onclick="event.stopPropagation();mxSortCols('${v.id}','${cp(rw)}')">⇅</span>${arrC(rw)}</td>`;
     return `<td class="${tc.trim()}" style="cursor:pointer;${rsty}${prh}" title="Sort columns by this row" onclick="mxSortCols('${v.id}','${cp(rw)}')">${esc(rw)}${arrC(rw)}</td>`; };
   const tdTot=clickable?`<td style="cursor:pointer" title="Sort columns by the total" onclick="mxSortCols('${v.id}','__total__')">Total${arrC("__total__")}</td>`:`<td>Total</td>`;
-  let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${v.totalsFreeze!==false?' totfreeze':''}"${BV.sty}><table class="dt mx${BV.cls}${_cfgTot?' mx-cfgtot':''}${v.freezeCol?' frz1':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(totCol?thTot:"")+`</tr></thead><tbody>`;
+  let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${TC.freeze?' totfreeze':''}"${BV.sty}><table class="dt mx${BV.cls}${_cfgTot?' mx-cfgtot':''}${v.freezeCol?' frz1':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(totCol?thTot:"")+`</tr></thead><tbody>`;
   rowvals.forEach((rw,ri)=>{const _rt=rowType(rw);h+=`<tr${_rt==="tot"?' class="tot"':_rt==="sub"?' class="mx-sub"':''}>${tdRow(rw,ri)}`+colvals.map((c,ci)=>cellHTML(rw,c,ri,ci)).join("")+(totCol?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
-  if(totRow)h+=`<tr class="tot">${tdTot}`+colvals.map(c=>{ const m=(AX0==="col"&&AF0[c])||{}; const a=(m.arrow&&colTotD[c]!=null)?resolveCell(colTotD[c],ctFmt(c),{arrow:true},null,{}).inner:(colTotD[c]==null?"":fmtCell(colTotD[c],ctFmt(c))); return `<td class="num">${a}</td>`; }).join("")+(totCol?`<td class="num totcol">${fmtCell(grand,v.fmt)}</td>`:"")+`</tr>`;
+  if(totRow)h+=`<tr class="tot">${tdTot}`+colvals.map(c=>{ const m=(AX0==="col"&&AF0[c])||{}; const a=(m.arrow&&colTotD[c]!=null)?resolveCell(colTotD[c],ctFmt(c),{arrow:true},null,{}).inner:(colTotD[c]==null?"":fmtCell(colTotD[c],ctFmt(c))); return `<td class="num">${a}</td>`; }).join("")+(totCol?`<td class="num totcol">${grandD==null?"":fmtCell(grandD,v.fmt)}</td>`:"")+`</tr>`;
   h+=`</tbody></table></div>`; el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+typoCSS(v)+h; }
 
 // Fase 2 · barra de progreso x/N
