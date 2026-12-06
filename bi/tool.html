@@ -3133,7 +3133,9 @@ let _expDown=null;
 function expColsOf(rows){ const HIDE=new Set(["ord","sord","colord","roword"]); return Object.keys(rows[0]||{}).filter(c=>!HIDE.has(String(c).toLowerCase())); }
 window.closeExportMenu=()=>{ const m=$("expmenu"); if(m)m.remove(); if(_expDown){document.removeEventListener("mousedown",_expDown);_expDown=null;} };
 window.exportMenu=(ev,id)=>{ ev.stopPropagation(); closeExportMenu(); const m=document.createElement("div"); m.id="expmenu";
-  m.innerHTML=`<div class="expitem" onclick="exportXLSX('${id}')">⬇ Descargar Excel (.xlsx)</div><div class="expitem" onclick="exportCSV('${id}')">⬇ Descargar CSV</div><div class="expitem" onclick="exportCopy('${id}')">⧉ Copiar (pegar en Excel/Sheets)</div>`;
+  const _pv=!!(PV_STATE[id]&&PV_STATE[id]._items&&(CP().visuals.find(x=>x.id===id)||{}).rowFields);   // #166 step 5 · pivots also export as shown
+  m.innerHTML=`<div class="expitem" onclick="exportXLSX('${id}')">⬇ Download Excel (.xlsx)</div><div class="expitem" onclick="exportCSV('${id}')">⬇ Download CSV</div><div class="expitem" onclick="exportCopy('${id}')">⧉ Copy (paste into Excel / Sheets)</div>`
+    +(_pv?`<div class="expitem" style="border-top:1px solid var(--border)" onclick="EXP_SHOWN=true;exportXLSX('${id}')">⬇ Excel · as shown (levels and totals)</div><div class="expitem" onclick="EXP_SHOWN=true;exportCSV('${id}')">⬇ CSV · as shown</div><div class="expitem" onclick="EXP_SHOWN=true;exportCopy('${id}')">⧉ Copy · as shown</div>`:"");
   document.body.appendChild(m); const x=Math.min(ev.clientX,innerWidth-220), y=Math.min(ev.clientY,innerHeight-120); m.style.left=Math.max(6,x)+"px"; m.style.top=Math.max(6,y)+"px";
   _expDown=e=>{ if(!e.target.closest("#expmenu")) closeExportMenu(); };
   setTimeout(()=>document.addEventListener("mousedown",_expDown),0); };
@@ -3152,11 +3154,21 @@ function scrapeTableRows(v){ const body=$("body_"+v.id); if(!body)return null; c
   const seen={}; header=header.map((h,i)=>{ h=h||("col"+(i+1)); if(seen[h]!=null){ seen[h]++; h=h+"_"+seen[h]; } else seen[h]=0; return h; });  // cabeceras únicas
   return data.map(r=>{ const o={}; for(let i=0;i<n;i++)o[header[i]]=(r[i]!=null?r[i]:""); return o; }); }
 /* Datos a exportar: html/kpi → la tabla visible si la hay, si no las filas del SQL; el resto, filas del SQL. */
-async function exportRowsFor(v){ if(["html","kpi"].includes(v.type)){ const t=scrapeTableRows(v); if(t&&t.length)return t; } return await expRows(v); }
+let EXP_SHOWN=false;
+/* #166 step 5 · the pivot as it is on screen: one column per label level (or one in compact), one per visible value column; numbers unformatted */
+function pvShownRows(v){ const s=PV_STATE[v.id]; const I=s&&s._items; if(!I)return null; const {rowItems,colItems,disp,RF,CF,VALS,valsOnRows}=I;
+  const vlab=vi=>VALS[vi].label||VALS[vi].field;
+  const cname=c=>{ const p=c.kind==="grand"?["Total"]:c.node.path.slice(); if(c.kind==="sub")p.push("Total"); if(c.vi!=null&&VALS.length>1)p.push(vlab(c.vi)); return p.join(" › ")||vlab(c.vi||0); };
+  const names=colItems.map(cname); const lab=RF.length?RF:["Row"];
+  return rowItems.filter(it=>!it.head).map(it=>{ const o={}; lab.forEach((f,i)=>{ o[f]= it.kind==="grand"?(i===0?"Total":""): (i<it.node.path.length?it.node.path[i]:""); });
+    if(it.kind==="foot"||(it.kind==="head"))o[lab[Math.max(0,it.node.depth)]]+=" · Total"; if(valsOnRows&&it.vi!=null)o["Value"]=vlab(it.vi);
+    colItems.forEach((c,ci)=>{ const vi=it.vi!=null?it.vi:c.vi; const x=vi==null?null:disp(it.node,c.node,vi); o[names[ci]]=x==null?"":x; }); return o; }); }
+async function exportRowsFor(v){ if(EXP_SHOWN){ EXP_SHOWN=false; const r=pvShownRows(v); if(r&&r.length)return r; }
+  if(["html","kpi"].includes(v.type)){ const t=scrapeTableRows(v); if(t&&t.length)return t; } return await expRows(v); }
 let _xlsx=null;
 async function ensureXLSX(){ if(_xlsx)return _xlsx; await loadScript(LIBS.xlsx||"https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"); _xlsx=window.XLSX; return _xlsx; }
 window.exportXLSX=async id=>{ closeExportMenu(); const v=CP().visuals.find(x=>x.id===id); if(!v)return;
-  try{ const rows=await exportRowsFor(v); if(!rows||!rows.length){expToast("Sin datos para exportar");return;}
+  try{ const rows=await exportRowsFor(v); if(!rows||!rows.length){expToast("No data to export");return;}
     expToast("Generando Excel…"); const XLSX=await ensureXLSX(); const cols=expColsOf(rows);
     const aoa=[cols, ...rows.map(r=>cols.map(c=>{ const x=r[c]; return x==null?"":x; }))];
     const ws=XLSX.utils.aoa_to_sheet(aoa); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Datos");
@@ -3164,13 +3176,13 @@ window.exportXLSX=async id=>{ closeExportMenu(); const v=CP().visuals.find(x=>x.
     dlBlob(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),(v.title||id).replace(/[\\/:*?"<>|]+/g,"_")+".xlsx"); expToast("Excel descargado"); }
   catch(e){ expToast("No pude exportar: "+(e&&e.message||e)); } };
 window.exportCSV=async id=>{ closeExportMenu(); const v=CP().visuals.find(x=>x.id===id); if(!v)return;
-  try{ const rows=await exportRowsFor(v); if(!rows||!rows.length){expToast("Sin datos para exportar");return;}
+  try{ const rows=await exportRowsFor(v); if(!rows||!rows.length){expToast("No data to export");return;}
     const cols=expColsOf(rows); const q1=s=>{s=(s==null)?"":String(s); return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
     const csv=[cols.join(","),...rows.map(r=>cols.map(c=>q1(r[c])).join(","))].join("\r\n");
     dlBlob(new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8"}),(v.title||id).replace(/[\\/:*?"<>|]+/g,"_")+".csv"); expToast("CSV descargado"); }
   catch(e){ expToast("No pude exportar: "+e.message); } };
 window.exportCopy=async id=>{ closeExportMenu(); const v=CP().visuals.find(x=>x.id===id); if(!v)return;
-  try{ const rows=await exportRowsFor(v); if(!rows||!rows.length){expToast("Sin datos para copiar");return;}
+  try{ const rows=await exportRowsFor(v); if(!rows||!rows.length){expToast("No data to copy");return;}
     const cols=expColsOf(rows); const tsv=[cols.join("\t"),...rows.map(r=>cols.map(c=>{const s=r[c]==null?"":String(r[c]); return s.replace(/[\t\r\n]/g," ");}).join("\t"))].join("\n");
     try{ await navigator.clipboard.writeText(tsv); }catch(e){ const ta=document.createElement("textarea"); ta.value=tsv; ta.style.cssText="position:fixed;opacity:0"; document.body.appendChild(ta); ta.focus(); ta.select(); try{document.execCommand("copy");}catch(_){} ta.remove(); }
     expToast(`Copiado · ${rows.length} filas`); }
