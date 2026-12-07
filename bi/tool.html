@@ -2523,10 +2523,6 @@ function regrid(v){ if(!v)return; Promise.resolve(v.type==="matrix"?renderMatrix
 window.tblSort=(id,col)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; const s=TBL_STATE[id]=TBL_STATE[id]||{}; if(s.sortCol===col)s.sortDir=s.sortDir==="asc"?"desc":"asc"; else{s.sortCol=col;s.sortDir="desc";} s.page=0; regrid(v); };
 window.tblPage=(id,p)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; (TBL_STATE[id]=TBL_STATE[id]||{}).page=p; regrid(v); };
 /* ── Tabla jerárquica (pivot): v.rowLevels=[col1,col2,…] agrupa filas, plegable ▸/▾ ── */
-window.tblToggle=(id,pk)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; const s=TBL_STATE[id]=TBL_STATE[id]||{}; s.expanded=s.expanded||new Set(); s.expanded.has(pk)?s.expanded.delete(pk):s.expanded.add(pk); regrid(v); };
-window.tblExpandAll=id=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; const s=TBL_STATE[id]=TBL_STATE[id]||{}; s.expanded=new Set(s._allGroups||[]); regrid(v); };
-window.tblCollapseAll=id=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; const s=TBL_STATE[id]=TBL_STATE[id]||{}; s.expanded=new Set(); regrid(v); };
-window.tblExpandNext=id=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; const s=TBL_STATE[id]=TBL_STATE[id]||{}; s.expanded=s.expanded||new Set(); (s._nodeIndex||[]).forEach(n=>{ if((n.parentKey==null||s.expanded.has(n.parentKey))&&!s.expanded.has(n.pathKey))s.expanded.add(n.pathKey); }); regrid(v); };
 // Motor de agregación de totales/subtotales. Regla por columna (cc.agg):
 //  sum | avg | wavg (media ponderada: cc.num/cc.den) | max | min | median | none
 // Back-compat: sin cc.agg, se mantiene el comportamiento anterior (suma; null para pct/arrow/spark/noTotal).
@@ -2671,58 +2667,6 @@ function totVars(v){ const cfg=v&&v.totStyle; if(!cfg)return ""; let o=""; const
   if(cfg.total){ const t=cfg.total; if(t.bg)add("--tot-bg",t.bg); if(t.fg)add("--tot-fg",t.fg); if(t.bold!=null)add("--tot-w",t.bold?800:500); if(t.border!=null)add("--tot-bd",totBd(t.border,"#aab8c2")); }
   if(cfg.sub){ const s=cfg.sub; if(s.bg)add("--sub-bg",s.bg); if(s.fg)add("--sub-fg",s.fg); if(s.bold!=null)add("--sub-w",s.bold?800:500); if(s.border!=null)add("--sub-bd",totBd(s.border,"#c9d3db")); }
   return o?` style="${o}"`:""; }
-function renderTableHier(v,rows,cols,cfg,st,el,isNum,fmtOf,levels){
-  const SEP="␟"; const groupLevels=levels.slice(0,-1); const leafLabel=levels[levels.length-1]; const valueCols=cols.filter(c=>!levels.includes(c));
-  const stats={}; valueCols.forEach(c=>{ if(isNum(c)){ const vs=rows.map(r=>r[c]).filter(x=>typeof x==="number"); if(vs.length)stats[c]={mn:Math.min(...vs),mx:Math.max(...vs)}; }});
-  if(st.leafOnly) return renderHierLeafOnly(v,rows,cfg,st,el,isNum,fmtOf,leafLabel,valueCols);   // #87: ver solo el nivel más profundo
-  const grp=(arr,lvls)=>{ const [lv,...rest]=lvls; const m=new Map(); arr.forEach(r=>{ const k=r[lv]==null?"∅":String(r[lv]); if(!m.has(k))m.set(k,[]); m.get(k).push(r); }); return [...m.entries()].map(([k,rs])=>({key:k,rows:rs,kids:rest.length?grp(rs,rest):null})); };
-  const tree=grp(rows,groupLevels);
-  const nodeList=[]; (function collect(nodes,parent,depth){ nodes.forEach(n=>{ const pk=(parent?parent+SEP:"")+n.key; nodeList.push({pathKey:pk,parentKey:parent||null,depth}); if(n.kids)collect(n.kids,pk,depth+1); }); })(tree,"",0);
-  st._allGroups=nodeList.map(n=>n.pathKey); st._nodeIndex=nodeList;
-  st.expanded=st.expanded||new Set(); const exp=st.expanded;
-  const sortLeaves=arr=>{ if(st.sortCol&&valueCols.includes(st.sortCol)){ const d=st.sortDir==="asc"?1:-1; return arr.slice().sort((a,b)=>{ const x=a[st.sortCol],y=b[st.sortCol]; if(x==null)return 1; if(y==null)return -1; return (x>y?1:x<y?-1:0)*d; }); } return arr; };
-  // ordena los GRUPOS (padres) por su agregado de la columna ordenada; si la columna no es sumable
-  // (media/pct/flecha) usa la media de sus hojas como clave de orden. Así el grupo más grande (p.ej. EUROPA) sube.
-  const grpKey=(n,c)=>{ const s=_subtot(n.rows,c,isNum,cfg[c]||{}); if(s!=null)return s; const vs=n.rows.map(r=>r[c]).filter(x=>typeof x==="number"); return vs.length?vs.reduce((a,b)=>a+b,0)/vs.length:null; };
-  const sortNodes=nodes=>{ if(st.sortCol&&valueCols.includes(st.sortCol)){ const d=st.sortDir==="asc"?1:-1; return nodes.slice().sort((a,b)=>{ const x=grpKey(a,st.sortCol),y=grpKey(b,st.sortCol); if(x==null)return 1; if(y==null)return -1; return (x>y?1:x<y?-1:0)*d; }); } return nodes; };
-  const out=[];
-  (function walk(nodes,depth,parent){ sortNodes(nodes).forEach(n=>{ const pk=(parent?parent+SEP:"")+n.key; const open=exp.has(pk); const pad=depth*18;
-    const sub=valueCols.map(c=>{ const s=_subtot(n.rows,c,isNum,cfg[c]||{}); return `<td class="num">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("");
-    out.push(`<tr class="tbl-sub"><td style="padding-left:${pad}px;cursor:pointer" onclick="tblToggle('${v.id}','${escA(pk)}')"><span style="display:inline-block;width:12px;color:#6d7683">${open?"▾":"▸"}</span> <b>${esc(n.key)}</b> <span style="color:#9aa4ab;font-weight:400">(${n.rows.length})</span></td>${sub}</tr>`);
-    if(open){ if(n.kids)walk(n.kids,depth+1,pk); else sortLeaves(n.rows).forEach(r=>{ const cells=valueCols.map(c=>{ const cc=cfg[c]||{}; const val=r[c]; const num=isNum(c)&&typeof val==="number"; let style="",inner;
-        if(cc.spark||num){ const R=resolveCell(val,num?fmtOf(c):null,cc,stats[c],{spark:true,heat:(cc.heat&&stats[c]),bar:(cc.bar&&stats[c])}); style=R.style; inner=R.inner; }
-        else inner=esc(val);
-        return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("");
-      out.push(`<tr><td style="padding-left:${(depth+1)*18}px">${esc(r[leafLabel]==null?"":r[leafLabel])}</td>${cells}</tr>`); }); }
-  }); })(tree,0,"");
-  const head=`<tr><th>${esc(levels.join(" / "))}</th>${valueCols.map(c=>`<th class="${isNum(c)?'num':''}" ${v.sortable!==false?`onclick="tblSort('${v.id}','${escA(c)}')" style="cursor:pointer"`:""}>${esc(c)}${st.sortCol===c?(st.sortDir==="asc"?" ▲":" ▼"):""}</th>`).join("")}</tr>`;
-  let totals=""; if(v.totals){ totals=`<tr class="tbl-tot"><td>Total</td>${valueCols.map(c=>{ const s=_subtot(rows,c,isNum,cfg[c]||{}); return `<td class="num">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
-  const bar=hierBar(v,st,leafLabel);
-  el.innerHTML=tableFxCSS(v.id,buildFx(v))+`<div style="display:flex;flex-direction:column;height:100%;min-height:0">`+bar+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${(v.totals&&v.totalsFreeze!==false)?' totfreeze':''}" style="flex:1 1 auto;min-height:0">`+`<table class="dt"${totVars(v)}><thead>${head}</thead><tbody>${out.join("")}${totals}</tbody></table></div></div>`;   // #149b · la barra de botones ya no empuja la tabla fuera: la tabla (y su total fijo) caben en la tarjeta
-}
-function hierBar(v,st,leafLabel){ const leaf=!!st.leafOnly;
-  const t=`<button class="sm" style="${leaf?'background:var(--teal);color:#fff;border-color:var(--teal)':''}" onclick="tblLeafOnly('${v.id}')" title="Show only the deepest level (${esc(leafLabel)})">${leaf?'▣':'▢'} Only ${esc(leafLabel)}</button>`;
-  if(leaf) return `<div style="display:flex;gap:6px;margin-bottom:6px">${t}</div>`;
-  return `<div style="display:flex;gap:6px;margin-bottom:6px"><button class="sm" onclick="tblExpandAll('${v.id}')">⊞ Expand all</button><button class="sm" onclick="tblCollapseAll('${v.id}')">⊟ Collapse all</button><button class="sm" onclick="tblExpandNext('${v.id}')">▸ Next level</button>${t}</div>`; }
-window.tblLeafOnly=id=>{ const st=TBL_STATE[id]=TBL_STATE[id]||{}; st.leafOnly=!st.leafOnly; const v=CP().visuals.find(x=>x.id===id); regrid(v); };
-function renderHierLeafOnly(v,rows,cfg,st,el,isNum,fmtOf,leafLabel,valueCols){
-  const m=new Map(); rows.forEach(r=>{ const k=r[leafLabel]==null?"∅":String(r[leafLabel]); if(!m.has(k))m.set(k,[]); m.get(k).push(r); });
-  let leaves=[...m.entries()].map(([k,rs])=>({key:k,rows:rs}));
-  const valOf=(n,c)=>_subtot(n.rows,c,isNum,cfg[c]||{});
-  if(st.sortCol&&valueCols.includes(st.sortCol)){ const d=st.sortDir==="asc"?1:-1; leaves.sort((a,b)=>{ const x=valOf(a,st.sortCol),y=valOf(b,st.sortCol); if(x==null)return 1; if(y==null)return -1; return (x>y?1:x<y?-1:0)*d; }); }
-  const lstats={}; valueCols.forEach(c=>{ if(isNum(c)){ const vs=leaves.map(n=>valOf(n,c)).filter(x=>typeof x==="number"); if(vs.length)lstats[c]={mn:Math.min(...vs),mx:Math.max(...vs)}; }});
-  const th=c=>`<th class="${isNum(c)?'num':''}" ${v.sortable!==false?`onclick="tblSort('${v.id}','${escA(c)}')" style="cursor:pointer"`:""}>${esc(c)}${st.sortCol===c?(st.sortDir==="asc"?" ▲":" ▼"):""}</th>`;
-  const head=`<tr><th ${v.sortable!==false?`onclick="tblSort('${v.id}','${escA(leafLabel)}')" style="cursor:pointer"`:""}>${esc(leafLabel)}</th>${valueCols.map(th).join("")}</tr>`;
-  const cfRow=cfEmits(v,"row");
-  const body=leaves.map(n=>{ const cfA=cfRow?` data-k="${escA(n.key)}" onclick="cfCellClick('${v.id}','row',this.dataset.k,event)" style="cursor:pointer"`:"";
-    const cells=valueCols.map(c=>{ const cc=cfg[c]||{}; const s=valOf(n,c); const num=isNum(c)&&typeof s==="number"; let style="",inner;
-      if(num){ const R=resolveCell(s,fmtOf(c),cc,lstats[c],{heat:(cc.heat&&lstats[c]),bar:(cc.bar&&lstats[c])}); style=R.style; inner=R.inner; }
-      else inner = s==null?"":esc(s);
-      return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("");
-    return `<tr${cfA}><td>${esc(n.key)}</td>${cells}</tr>`; }).join("");
-  let totals=""; if(v.totals){ totals=`<tr class="tbl-tot"><td>Total</td>${valueCols.map(c=>{ const s=_subtot(rows,c,isNum,cfg[c]||{}); return `<td class="num">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
-  el.innerHTML=tableFxCSS(v.id,buildFx(v))+hierBar(v,st,leafLabel)+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}"><table class="dt"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>`;
-}
 async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id); if(!rows.length){el.innerHTML=`<div class="hint">No rows</div>`;return;}
   let allCols=Object.keys(rows[0]); if(Array.isArray(v.colOrder)&&v.colOrder.length){ const ix=c=>{const i=v.colOrder.indexOf(c);return i<0?1e6:i;}; allCols=allCols.map((c,i)=>[c,i]).sort((a,b)=>(ix(a[0])-ix(b[0]))||(a[1]-b[1])).map(x=>x[0]); }   // #148 · orden de columnas (jsonb lo reordena)
   const hasRK=allCols.includes("_rowkind"); const cols=allCols.filter(c=>c!=="_rowkind"); COLORDER[v.id]=cols; const isNum=c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number");
@@ -2746,7 +2690,13 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   const view=totOnTop?totRowsSQL.concat(pageRows):pageRows.concat(totRowsSQL);
   const fmtOf=c=>{ const cc=cfg[c]; if(cc&&cc.fmt)return cc.fmt; return null; };   // #166 step 0 · no metric names in the engine (the old guess by column name prod/adb/revpa/€ is gone): a column without its own format shows a plain number
   const levels=Array.isArray(v.rowLevels)?v.rowLevels.filter(c=>cols.includes(c)):[];
-  if(levels.length>=2){ return renderTableHier(v,rows,cols,cfg,st,el,isNum,fmtOf,levels); }
+  if(levels.length>=2){   // #166 step 7 · tables are flat: an old table with rowLevels is drawn as a matrix (in memory only)
+    const valueCols=visCols.filter(c=>!levels.includes(c)&&!c.startsWith("_"));
+    const pv=Object.assign({},v,{type:"matrix",rowFields:levels,colFields:[],cornerLabel:levels.join(" / "),
+      values:valueCols.map(c=>{ const cc=(v.cols||{})[c]||{}; const o={field:c}; if(cc.fmt)o.fmt=cc.fmt; if(cc.heat)o.heat=cc.heat; if(cc.bar)o.bar=cc.bar; if(cc.arrow)o.arrow=cc.arrow; return o; }),
+      tot:v.tot?Object.assign({},v.tot,{show:Object.assign({grandRow:!!v.totals,grandCol:false,sub:true},v.tot.show||{})}):{mode:"calc",show:{grandRow:!!v.totals,grandCol:false,sub:true},rules:TCt.rules,freeze:TCt.freeze},
+      openRows:v.openRows==null?0:v.openRows,_legacy:true});
+    return renderPivot(pv); }
   st.rowLabels=[...new Set(rows.map(r=>String(r[cols[0]]==null?"":r[cols[0]])))];   // C3: etiquetas para marcar filas total
   const _TR=v.totRows||null;   // C3: marcado por fila con color individual (aditivo; pisa el estilo global solo en esas filas)
   const PI=paintIndex(v);   // C4 · pintado manual
@@ -2766,95 +2716,12 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   let pager=""; if(ps>0&&total>ps){ const pages=Math.ceil(total/ps); pager=`<div class="tbl-pager">${page>0?`<button class="sm" onclick="tblPage('${v.id}',${page-1})">‹</button>`:""}<span>${page+1} / ${pages} · ${total} rows</span>${page<pages-1?`<button class="sm" onclick="tblPage('${v.id}',${page+1})">›</button>`:""}</div>`; }
   el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+typoCSS(v)+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${((totals||totRowsSQL.length)&&TCt.freeze)?' totfreeze':''}"${BV.sty}><table class="dt${BV.cls}${v.freezeCol?' frz1':''}"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>${pager}`; }
 window.tblDetect=async id=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; try{ const rows=await q(applyWhere(v.sql)); if(!rows.length){alert("La query no devuelve filas.");return;} const cols=Object.keys(rows[0]); const num=cols.filter(c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number")); const sk=Object.assign({},v.cols||{}); num.forEach(c=>{ if(!sk[c])sk[c]={fmt:v.fmt||"num"}; }); $("e_cols").value=JSON.stringify(sk,null,2); }catch(e){ alert("No pude detectar columnas: "+e.message); } };
-/* Orden interactivo de matriz (cliente, por sesión): filas por columna, columnas por fila, reset.
-   Tri-estado: desc → asc → sin orden (vuelve al orden del SQL / colOrd). */
 const MX_STATE={};
-window.mxSortRows=(id,by)=>{ const st=MX_STATE[id]=MX_STATE[id]||{}; const c=st.rowSort; if(c&&c.by===by){ if(c.dir==="desc")c.dir="asc"; else st.rowSort=null; } else st.rowSort={by,dir:"desc"}; const v=CP().visuals.find(x=>x.id===id); regrid(v); };
-window.mxSortCols=(id,by)=>{ const st=MX_STATE[id]=MX_STATE[id]||{}; const c=st.colSort; if(c&&c.by===by){ if(c.dir==="desc")c.dir="asc"; else st.colSort=null; } else st.colSort={by,dir:"desc"}; const v=CP().visuals.find(x=>x.id===id); regrid(v); };
-window.mxReset=id=>{ const st=MX_STATE[id]=MX_STATE[id]||{}; st.rowSort=null; st.colSort=null; const v=CP().visuals.find(x=>x.id===id); regrid(v); };
-async function renderMatrix(v){ if(Array.isArray(v.rowFields)||Array.isArray(v.colFields))return renderPivot(v);   // #166 step 2 · fields-based matrix
-  const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id); if(!rows.length){el.innerHTML=`<div class="hint">No rows</div>`;return;}
-  let rowvals=[...new Set(rows.map(r=>r.row))]; let colvals=[...new Set(rows.map(r=>r.col))]; const _CO=('colOrd'in rows[0])?'colOrd':('colord'in rows[0])?'colord':null; if(_CO){const om={};rows.forEach(r=>om[r.col]=+r[_CO]);colvals.sort((a,b)=>om[a]-om[b]);}   // #146 · Postgres baja a minúsculas el alias sin comillas (colOrd → colord)
-  const _RO=('rowOrd'in rows[0])?'rowOrd':('roword'in rows[0])?'roword':null; if(_RO){const om={};rows.forEach(r=>om[r.row]=+r[_RO]);rowvals.sort((a,b)=>om[a]-om[b]);}
-  const dataFmt={}, dataArrow={}; rows.forEach(r=>{ if(r.fmt!=null)dataFmt[r.row]=r.fmt; if(r.arrow!=null)dataArrow[r.row]=(r.arrow===true||r.arrow==="true"||r.arrow===1||r.arrow==="1"); });
-  const AF0=v.axisFmt||{}, AX0=v.fmtAxis||"off";
-  const rtFmt=rw=>(AX0==="row"&&AF0[rw]&&AF0[rw].fmt)?AF0[rw].fmt:v.fmt;
-  const ctFmt=c=>(AX0==="col"&&AF0[c]&&AF0[c].fmt)?AF0[c].fmt:v.fmt;
-  const st=MX_STATE[v.id]=MX_STATE[v.id]||{}; st.rowLabels=[...new Set(rows.map(r=>r.row))]; st.colLabels=[...new Set(rows.map(r=>r.col))]; st.rowFmt=dataFmt; st.sqlCols=Object.keys(rows[0]); const clickable=v.sortable!==false;
-  const _TR=v.totRows, _TC=v.totCols, _cfgTot=!!(_TR||_TC), _nameTot=x=>/^total(es)?$/i.test(String(x));
-  const _hasRK=!!(rows.length&&('_rowkind'in rows[0])); const _mxRK={}; if(_hasRK)rows.forEach(r=>{ const k=String(r._rowkind==null?"":r._rowkind).toLowerCase(); _mxRK[r.row]=k==="total"?"tot":(k==="subtotal"||k==="sub")?"sub":""; });
-  const rowType=rw=> _hasRK ? (_mxRK[String(rw)]||"") : ((_TR?(String(rw) in _TR):_nameTot(rw))?"tot":"");
-  const isTotCol=c=> _TC ? (String(c) in _TC) : _nameTot(c); const isTotRow=rw=> !!rowType(rw);
-  // #166 step 1 · totals engine. Detail cells only (SQL total rows / columns never count twice); the rule of each
-  // row / column / value comes from totCfg (v.tot, or the legacy keys translated at load).
-  const TC=totCfg(v,_hasRK); st.totCfg=TC;
-  const cell={}; rows.forEach(r=>cell[r.row+"||"+r.col]=+r.v||0);
-  const isDet=r=>!isTotRow(r.row)&&!isTotCol(r.col);
-  const colTot={},rowTot={}; let grand=0; rowvals.forEach(r=>rowTot[r]=0); colvals.forEach(c=>colTot[c]=0);
-  rows.forEach(r=>{ const x=+r.v||0; if(!isTotCol(r.col))rowTot[r.row]+=x; if(!isTotRow(r.row))colTot[r.col]+=x; if(isDet(r))grand+=x; });
-  const totCol=TC.show.grandCol, totRow=TC.show.grandRow;   // #144 · Total only as column, only as row, both, or none
-  const ruleOf=k=>TC.rules[k]||TC.rules.v||{rule:"sum"};
-  const aggBy=(rule,sel,cellsOf)=>{ const R=rule.rule;
-    if(R==="ratio"){ if(!rule.num||!rule.den)return null; let sn=0,sd=0; rows.forEach(r=>{ if(sel(r)){ sn+=(+r[rule.num]||0); sd+=(+r[rule.den]||0); } }); return sd?sn/sd:null; }
-    if(R==="sum"){ let t=0; rows.forEach(r=>{ if(sel(r))t+=(+r.v||0); }); return t; }
-    return aggArr(cellsOf(),R); };
-  const rowTotD={}, colTotD={};
-  rowvals.forEach(rw=>{ rowTotD[rw]=aggBy(ruleOf(rw),r=>r.row===rw&&!isTotCol(r.col),()=>colvals.filter(c=>!isTotCol(c)).map(c=>{const k=rw+"||"+c;return (k in cell)?cell[k]:null;})); });
-  colvals.forEach(c=>{ colTotD[c]=aggBy(ruleOf(c),r=>r.col===c&&!isTotRow(r.row),()=>rowvals.filter(rw=>!isTotRow(rw)).map(rw=>{const k=rw+"||"+c;return (k in cell)?cell[k]:null;})); });
-  const grandD=aggBy(TC.rules.v||{rule:"sum"},isDet,()=>rows.filter(isDet).map(r=>+r.v||0));
-  // % of row / column / total: the base is the SQL total cell when the SQL declares it, else the rule-based total
-  const _totColK=colvals.find(isTotCol), _totRowK=rowvals.find(isTotRow);
-  const pctBaseRow=rw=> (_totColK!=null&&((rw+"||"+_totColK) in cell))?cell[rw+"||"+_totColK]:rowTotD[rw];
-  const pctBaseCol=c=> (_totRowK!=null&&((_totRowK+"||"+c) in cell))?cell[_totRowK+"||"+c]:colTotD[c];
-  const pctBaseAll=()=> (_totColK!=null&&_totRowK!=null&&((_totRowK+"||"+_totColK) in cell))?cell[_totRowK+"||"+_totColK]:grandD;
-  const totStyFor=(rw,c)=>{ let o=null; if(_TR&&(String(rw) in _TR))o=Object.assign({},_TR[String(rw)]); if(_TC&&(String(c) in _TC))o=Object.assign(o||{},_TC[String(c)]); return o; };
-  const totInline=totInlineStyle;   // C3: extraído a scope de módulo (lo comparte la tabla)
-  const _rowOrig=rowvals.slice(), _colOrig=colvals.slice();   // #166 step 0 · order before any sort, to pin total rows/columns
-  if(clickable&&st.colSort&&st.colSort.by){ const by=st.colSort.by,d=st.colSort.dir==="asc"?1:-1; const kf=by==="__total__"?(c=>colTot[c]):(c=>{const k=by+"||"+c;return (k in cell)?cell[k]:-Infinity;}); colvals.sort((a,b)=>{const x=kf(a),y=kf(b);return (x>y?1:x<y?-1:0)*d;}); }
-  if(clickable&&st.rowSort&&st.rowSort.by){ const by=st.rowSort.by,d=st.rowSort.dir==="asc"?1:-1; const kf=by==="__total__"?(rw=>rowTot[rw]):(rw=>{const k=rw+"||"+by;return (k in cell)?cell[k]:-Infinity;}); rowvals.sort((a,b)=>{const x=kf(a),y=kf(b);return (x>y?1:x<y?-1:0)*d;}); }
-  else if(v.sortRows==="desc")rowvals.sort((a,b)=>rowTot[b]-rowTot[a]); else if(v.sortRows==="asc")rowvals.sort((a,b)=>rowTot[a]-rowTot[b]);
-  // #166 step 0 · total rows / columns are structure: a sort never moves them (they keep the side the SQL gave them)
-  { const pin=(arr,isT,orig)=>{ if(!arr.some(isT))return arr; const det=arr.filter(x=>!isT(x)), tt=orig.filter(isT); const fd=orig.findIndex(x=>!isT(x)), ft=orig.findIndex(isT); return (fd>=0&&ft<fd)?tt.concat(det):det.concat(tt); };
-    if((clickable&&st.rowSort&&st.rowSort.by)||v.sortRows==="desc"||v.sortRows==="asc") rowvals=pin(rowvals,rw=>rowType(rw)==="tot",_rowOrig);
-    if(clickable&&st.colSort&&st.colSort.by) colvals=pin(colvals,isTotCol,_colOrig); }
-  const pct=v.pct||"none"; const cfmt=pct!=="none"?"pct":v.fmt;
-  const _g=metricGroupOf(v); const _chip=_g&&(_g.chips||[]).find(c=>c.id===_g.selected);
-  const _heat=(_chip&&('heat' in _chip))?_chip.heat:v.heat; const _bar=(_chip&&('bar' in _chip))?_chip.bar:v.bar; const _arrow=(_chip&&('arrow' in _chip))?_chip.arrow:v.arrow;
-  const AX=v.fmtAxis||"off"; const AF=v.axisFmt||{};   // formato por eje: 'off' | 'row' | 'col'
-  const disp=(rw,c)=>{ const key=rw+"||"+c; if(!(key in cell))return null; const raw=cell[key]; if(pct==="row"){ const b=pctBaseRow(rw); return b?raw/b:0; } if(pct==="col"){ const b=pctBaseCol(c); return b?raw/b:0; } if(pct==="total"){ const b=pctBaseAll(); return b?raw/b:0; } return raw; };
-  // formato/heat/barra/flecha resueltos por celda según el eje elegido (editor manda; si no, el dato; si no, global)
-  const fmtFor=(rw,c)=>{ if(pct!=="none")return {fmt:"pct",heat:_heat,bar:_bar,arrow:_arrow};
-    if(AX==="row"){ const m=AF[rw]||{}; return {fmt:m.fmt||dataFmt[rw]||v.fmt, heat:('heat'in m)?m.heat:_heat, bar:('bar'in m)?m.bar:_bar, arrow:('arrow'in m)?m.arrow:(dataArrow[rw]!=null?dataArrow[rw]:_arrow)}; }
-    if(AX==="col"){ const m=AF[c]||{}; return {fmt:m.fmt||v.fmt, heat:('heat'in m)?m.heat:_heat, bar:('bar'in m)?m.bar:_bar, arrow:('arrow'in m)?m.arrow:_arrow}; }
-    return {fmt:cfmt,heat:_heat,bar:_bar,arrow:_arrow}; };
-  // rangos de heat: por fila / por columna / global según el eje (para que la escala de color tenga sentido)
-  const gR=(()=>{let mn=Infinity,mx=-Infinity; rowvals.forEach(rw=>colvals.forEach(c=>{if(isTotCol(c)||isTotRow(rw))return; const d=disp(rw,c); if(d!=null){if(d<mn)mn=d;if(d>mx)mx=d;}})); if(!isFinite(mn)){mn=0;mx=1;} return {mn,mx};})();
-  const rng={};
-  if(AX==="row")rowvals.forEach(rw=>{let mn=Infinity,mx=-Infinity;colvals.forEach(c=>{if(isTotCol(c))return; const d=disp(rw,c);if(d!=null){if(d<mn)mn=d;if(d>mx)mx=d;}});rng["r:"+rw]={mn:isFinite(mn)?mn:0,mx:isFinite(mx)?mx:1};});
-  else if(AX==="col")colvals.forEach(c=>{let mn=Infinity,mx=-Infinity;rowvals.forEach(rw=>{if(isTotRow(rw))return; const d=disp(rw,c);if(d!=null){if(d<mn)mn=d;if(d>mx)mx=d;}});rng["c:"+c]={mn:isFinite(mn)?mn:0,mx:isFinite(mx)?mx:1};});
-  const rangeFor=(rw,c)=> AX==="row"?(rng["r:"+rw]||gR) : AX==="col"?(rng["c:"+c]||gR) : gR;
-  const tcls=(rw,c)=>(isTotCol(c)?" tot totcol":"")+(rowType(rw)==="tot"&&!isTotCol(c)?" tot":"");
-  const PI=paintIndex(v);   // C4 · pintado manual
-  const BV=borderVars(v);   // C5 · cuadrícula
-  const LX=borderLines(v);   // C5b · líneas de énfasis
-  const cellHTML=(rw,c,ri,ci)=>{ const pA=paintAt(PI,rw,c,ri+1,ci+1)+cellLineCss(LX,rw,c); const key=rw+"||"+c; if(!(key in cell))return `<td class="num${tcls(rw,c)}" style="${pA}"></td>`; const isT=isTotCol(c)||isTotRow(rw); const ts=(isT&&_cfgTot)?totStyFor(rw,c):null; const d=disp(rw,c); const F=fmtFor(rw,c); const R=rangeFor(rw,c);
-    const Rc=resolveCell(d,F.fmt,F,R,{heat:(F.heat&&(!isT||(_cfgTot&&!(ts&&ts.bg)))),bar:(F.bar&&(!isT||_cfgTot)),totStyle:ts?totInline(ts):null});
-    return `<td class="num${tcls(rw,c)}" style="${Rc.style}${pA}">${Rc.inner}</td>`; };
-  const arrR=by=>(st.rowSort&&st.rowSort.by===by)?(st.rowSort.dir==="asc"?" ▲":" ▼"):""; const arrC=by=>(st.colSort&&st.colSort.by===by)?(st.colSort.dir==="asc"?" ▲":" ▼"):""; const cp=s=>esc(String(s));
-  const active=st.rowSort||st.colSort;
-  const corner=(clickable&&active)?`<th style="cursor:pointer;text-align:center;${paintHeadCell(PI,null,0)}" title="Reset order" onclick="mxReset('${v.id}')">↺</th>`:`<th style="${paintHeadCell(PI,null,0)}"></th>`;
-  const thCol=(c,ci)=>{ const tc=isTotCol(c)?" tot totcol":""; const csty=(_cfgTot&&isTotCol(c))?totInline(_TC[String(c)]):""; const php=paintHeadCell(PI,c,ci+1)+cellLineCss(LX,null,c); if(!clickable)return `<th class="num${tc}" style="${csty}${php}">${esc(c)}</th>`;
-    if(cfEmits(v,"col")&&!isTotCol(c))return `<th class="num${tc}" style="cursor:pointer;${php}" title="Filter by this column" onclick="cfCellClick('${v.id}','col','${cp(c)}',event)">${esc(c)}<span class="mx-sort" title="Sort rows by this column" onclick="event.stopPropagation();mxSortRows('${v.id}','${cp(c)}')">⇅</span>${arrR(c)}</th>`;
-    return `<th class="num${tc}" style="cursor:pointer;${csty}${php}" title="Sort rows by this column" onclick="mxSortRows('${v.id}','${cp(c)}')">${esc(c)}${arrR(c)}</th>`; };
-  const thTot=clickable?`<th class="num tot totcol" style="cursor:pointer" title="Sort rows by the total" onclick="mxSortRows('${v.id}','__total__')">Total${arrR("__total__")}</th>`:`<th class="num tot totcol">Total</th>`;
-  const tdRow=(rw,ri)=>{ const tc=rowType(rw)==="tot"?" tot":""; const rsty=(_cfgTot&&isTotRow(rw))?totInline(_TR[String(rw)]):""; const prh=pRowHead(PI,rw)+((PI&&PI.pos[(ri+1)+",0"])||"")+cellLineCss(LX,rw,null); if(!clickable)return `<td class="${tc.trim()}" style="${rsty}${prh}">${esc(rw)}</td>`;
-    if(cfEmits(v,"row")&&!isTotRow(rw))return `<td class="${tc.trim()}" style="cursor:pointer;${prh}" title="Filter by this row" onclick="cfCellClick('${v.id}','row','${cp(rw)}',event)">${esc(rw)}<span class="mx-sort" title="Sort columns by this row" onclick="event.stopPropagation();mxSortCols('${v.id}','${cp(rw)}')">⇅</span>${arrC(rw)}</td>`;
-    return `<td class="${tc.trim()}" style="cursor:pointer;${rsty}${prh}" title="Sort columns by this row" onclick="mxSortCols('${v.id}','${cp(rw)}')">${esc(rw)}${arrC(rw)}</td>`; };
-  const tdTot=clickable?`<td style="cursor:pointer" title="Sort columns by the total" onclick="mxSortCols('${v.id}','__total__')">Total${arrC("__total__")}</td>`:`<td>Total</td>`;
-  let h=`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${TC.freeze?' totfreeze':''}"${BV.sty}><table class="dt mx${BV.cls}${_cfgTot?' mx-cfgtot':''}${v.freezeCol?' frz1':''}"${totVars(v)}><thead><tr>${corner}`+colvals.map((c,ci)=>thCol(c,ci)).join("")+(totCol?thTot:"")+`</tr></thead><tbody>`;
-  rowvals.forEach((rw,ri)=>{const _rt=rowType(rw);h+=`<tr${_rt==="tot"?' class="tot"':_rt==="sub"?' class="mx-sub"':''}>${tdRow(rw,ri)}`+colvals.map((c,ci)=>cellHTML(rw,c,ri,ci)).join("")+(totCol?`<td class="num tot totcol">${rowTotD[rw]==null?"":fmtCell(rowTotD[rw],rtFmt(rw))}</td>`:"")+`</tr>`;});
-  if(totRow)h+=`<tr class="tot">${tdTot}`+colvals.map(c=>{ const m=(AX0==="col"&&AF0[c])||{}; const a=(m.arrow&&colTotD[c]!=null)?resolveCell(colTotD[c],ctFmt(c),{arrow:true},null,{}).inner:(colTotD[c]==null?"":fmtCell(colTotD[c],ctFmt(c))); return `<td class="num">${a}</td>`; }).join("")+(totCol?`<td class="num totcol">${grandD==null?"":fmtCell(grandD,v.fmt)}</td>`:"")+`</tr>`;
-  h+=`</tbody></table></div>`; el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+typoCSS(v)+h; }
+/* #166 step 7 · one engine: a matrix in the old row / col / v contract is drawn by the pivot engine, mapped in memory
+   (rowFields ["row"], colFields ["col"], values [{field:"v"}]); nothing is written back to the report. */
+function pvFromLegacy(v){ if(Array.isArray(v.rowFields)||Array.isArray(v.colFields))return v;
+  return Object.assign({},v,{rowFields:["row"],colFields:["col"],values:[{field:"v"}],cornerLabel:v.cornerLabel!=null?v.cornerLabel:"",_legacy:true}); }
+async function renderMatrix(v){ return renderPivot(pvFromLegacy(v)); }
 
 /* ── #166 step 2 · pivot engine: matrix with N row levels, N column levels, N values ─────────────────────
    Keys: rowFields [f…] · colFields [f…] · values [{field,label,fmt,heat,bar,arrow}] · valuesOn "cols"|"rows"
@@ -2896,14 +2763,19 @@ window.pvAll=(id,open)=>{ const s=pvSt(id); s.openR=open?new Set(s._allR||[]):ne
 window.pvNext=id=>{ const s=pvSt(id); (s._nodesR||[]).forEach(n=>{ if((n.pk==null||s.openR.has(n.pk))&&!s.openR.has(n.k))s.openR.add(n.k); }); s.view="tree"; regrid(CP().visuals.find(x=>x.id===id)); };
 window.pvView=(id,val)=>{ const s=pvSt(id); s.view=val==="tree"?"tree":+val; regrid(CP().visuals.find(x=>x.id===id)); };
 window.pvSort=(id,ck,vi)=>{ const s=pvSt(id); const c=s.sort; if(c&&c.ck===ck&&c.vi===vi){ if(c.dir==="desc")c.dir="asc"; else s.sort=null; } else s.sort={ck,vi,dir:"desc"}; regrid(CP().visuals.find(x=>x.id===id)); };
+window.pvSortC=(id,rk)=>{ const s=pvSt(id); const c=s.csort; if(c&&c.rk===rk){ if(c.dir==='desc')c.dir='asc'; else s.csort=null; } else s.csort={rk,dir:'desc'}; regrid(CP().visuals.find(x=>x.id===id)); };
 window.pvCf=(id,field,depth,el,ev)=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; const dk=cfEmits(v,field)?field:(depth===0&&cfEmits(v,"row")?"row":null); if(dk)cfCellClick(id,dk,el.dataset.k,ev); };
 
 async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); const el=$("body_"+v.id);
   if(!rows.length){ el.innerHTML=`<div class="hint">No rows</div>`; return; }
   const {RF,CF,VALS,layout,valsOnRows}=pvCfg(v); const st=pvSt(v.id); const ms=MX_STATE[v.id]=MX_STATE[v.id]||{}; ms.sqlCols=Object.keys(rows[0]);
   const marker=(v.tot&&v.tot.marker)||"_rowkind"; const hasMk=marker in rows[0];
-  const TC=totCfg(v,hasMk); ms.totCfg=TC; const declared=TC.mode==="sql";
-  const TL=v.tot&&v.tot.totalLabel?String(v.tot.totalLabel):null;   // optional: SQL that writes a label ('Total') instead of NULL for a grouped-away field
+  const TC=totCfg(v,hasMk); ms.totCfg=TC;
+  // old JSON without _rowkind but with a row / column literally named "Total" (or "Totales"): the SQL declares that total
+  let NTL=null; if(v._legacy&&!hasMk&&!v.tot){ for(const r of rows){ for(const f of RF.concat(CF)){ if(/^total(es)?$/i.test(String(r[f]))){ NTL=String(r[f]); break; } } if(NTL)break; } }
+  const declared=TC.mode==="sql"||!!NTL;
+  const legacyDecl=!v.tot&&declared;   // old JSON whose SQL returns _rowkind rows labelled 'Total'
+  const TL=v.tot&&v.tot.totalLabel?String(v.tot.totalLabel):(legacyDecl?(NTL||"Total"):null);   // optional: SQL that writes a label ('Total') instead of NULL for a grouped-away field
   const rolled=x=>pvEmpty(x)||(TL!=null&&String(x)===TL);
   const isAggRow=r=> declared && ((hasMk&&!pvEmpty(r[marker])) || RF.concat(CF).some(f=>rolled(r[f])));
   const det=rows.filter(r=>!isAggRow(r)), aggRows=rows.filter(isAggRow);
@@ -2928,16 +2800,22 @@ async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   st._allR=nodesR.map(n=>n.k); st._nodesR=nodesR;
   if(!st.openR){ st.openR=new Set(nodesR.filter(n=>n.d<openRows).map(n=>n.k)); }
   if(!st.openC){ const s=new Set(); pvWalk(cRoot,n=>{ if(n.kids&&n.depth<openCols)s.add(pvK(n.path)); }); st.openC=s; }
-  const show=TC.show; const colItems=[];
+  const show=Object.assign({},TC.show);
+  if(declared){ const ks=[...AGG.keys()]; const gc=ks.some(k=>k.endsWith("|")), gr=ks.some(k=>k.startsWith("|"));   // a grand total the SQL does not return is not drawn
+    if(legacyDecl){ show.grandCol=gc; show.grandRow=gr; show.sub=true; } else { show.grandCol=show.grandCol&&gc; show.grandRow=show.grandRow&&gr; } }
+  const rMap=new Map(); pvWalk(rRoot,n=>rMap.set(pvK(n.path),n));
+  const CS=st.csort; const csNode=CS?rMap.get(CS.rk):null;
+  const sortColsBy=kids=>{ if(!csNode)return kids; const d=CS.dir==="asc"?1:-1; return kids.slice().sort((a,b)=>{ const x=val(csNode,a,0),y=val(csNode,b,0); if(x==null)return 1; if(y==null)return -1; return (x>y?1:x<y?-1:0)*d; }); };
+  const colItems=[];
   const pushC=(node,kind)=>VALS.forEach((_,vi)=>{ if(valsOnRows&&vi>0)return; colItems.push({node,kind,vi:valsOnRows?null:vi}); });
   if(!CF.length) pushC(cRoot,"leaf");
-  else { (function walk(ns){ ns.forEach(n=>{ const open=n.kids&&st.openC.has(pvK(n.path));
+  else { (function walk(ns){ sortColsBy(ns).forEach(n=>{ const open=n.kids&&st.openC.has(pvK(n.path));
       if(open){ walk(n.kids); if(show.sub)pushC(n,"sub"); } else pushC(n,n.kids?"coll":"leaf"); }); })(cRoot.kids);
     if(show.grandCol){ const g=[]; VALS.forEach((_,vi)=>{ if(!(valsOnRows&&vi>0))g.push({node:cRoot,kind:"grand",vi:valsOnRows?null:vi}); }); if(v.tot&&v.tot.grandColPos==="left")colItems.unshift(...g); else colItems.push(...g); } }
   const ckOf=it=>pvK(it.node.path)+"#"+it.kind+"#"+(it.vi==null?"":it.vi);
   // ---- sorting siblings (click sort on a value column, else levelSort / SQL order)
   const S=st.sort; const sortCol=S?colItems.find(it=>ckOf(it)===S.ck):null;
-  const sortKids=kids=>{ if(!sortCol)return kids; const vi=S.vi==null?0:S.vi, d=S.dir==="asc"?1:-1;
+  const sortKids=kids=>{ if(!sortCol){ if(v.sortRows!=="desc"&&v.sortRows!=="asc")return kids; const d=v.sortRows==="asc"?1:-1; return kids.slice().sort((a,b)=>{ const x=val(a,cRoot,0),y=val(b,cRoot,0); if(x==null)return 1; if(y==null)return -1; return (x>y?1:x<y?-1:0)*d; }); } const vi=S.vi==null?0:S.vi, d=S.dir==="asc"?1:-1;
     return kids.slice().sort((a,b)=>{ const x=val(a,sortCol.node,vi),y=val(b,sortCol.node,vi); if(x==null)return 1; if(y==null)return -1; return (x>y?1:x<y?-1:0)*d; }); };
   // ---- visible row items
   const rowItems=[]; const lvlView=st.view!=="tree"&&RF.length>1?Math.min(+st.view,RF.length-1):null;
@@ -2954,7 +2832,8 @@ async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   const g0=metricGroupOf(v), chip=g0&&(g0.chips||[]).find(c=>c.id===g0.selected);
   const AXF=v.axisFmt||{}, AXM=v.fmtAxis||"off";
   const memberFmt=(rn,cn)=>{ const lab=AXM==="row"?(rn&&rn.depth>=0?String(rn.label):null):AXM==="col"?(cn&&cn.depth>=0?String(cn.label):null):null; return lab!=null?AXF[lab]||null:null; };
-  const pick=(vi,k,rn,cn)=>{ const M=memberFmt(rn,cn); if(M&&(k in M))return M[k]; const V=VALS[vi]||{}; if(k in V)return V[k]; if(k!=="fmt"&&chip&&(k in chip))return chip[k]; return v[k]; };   // fmt: the chip format is copied into v.fmt when the chip is picked
+  const RDF={}; if(RF.length&&("fmt" in rows[0]||"arrow" in rows[0]))rows.forEach(r=>{ const l=String(r[RF[0]]); const o=RDF[l]||(RDF[l]={}); if(r.fmt!=null)o.fmt=r.fmt; if(r.arrow!=null)o.arrow=(r.arrow===true||r.arrow==="true"||r.arrow===1||r.arrow==="1"); });
+  const pick=(vi,k,rn,cn)=>{ const M=memberFmt(rn,cn); if(M&&(k in M))return M[k]; const D=rn&&rn.depth>=0?RDF[String(rn.path[0])]:null; if(D&&(k in D))return D[k]; const V=VALS[vi]||{}; if(k in V)return V[k]; if(k!=="fmt"&&chip&&(k in chip))return chip[k]; return v[k]; };   // fmt: the chip format is copied into v.fmt when the chip is picked
   const pct=v.pct||"none";
   const disp=(rn,cn,vi)=>{ const x=val(rn,cn,vi); if(pct==="none"||typeof x!=="number")return x;
     const base= pct==="row"?val(rn,cRoot,vi): pct==="col"?val(rRoot,cn,vi): pct==="total"?val(rRoot,cRoot,vi): (rn.parent?val(rn.parent,cn,vi):val(rRoot,cn,vi));
@@ -2998,10 +2877,12 @@ async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   rowItems.forEach((it,ri)=>{ const n=it.node; const k=pvK(n.path); const open=st.openR.has(k);
     const tog=(n.kids&&lvlView==null&&it.kind!=="grand")?`<span class="pv-tg" onclick="event.stopPropagation();pvToggleR('${v.id}','${escA(k)}')">${open?"▾":"▸"}</span> `:"";
     const isG=it.kind==="grand"; const lblTxt= (it.vi!=null&&valsOnRows)?vLab(it.vi): isG?"Total": it.head&&valsOnRows?esc(String(n.label)): (it.kind==="foot"?`${esc(String(n.label))} · Total`:esc(String(n.label)));
-    const cfA=(!isG&&!(valsOnRows&&it.vi!=null)&&RF.length)?` data-k="${escA(String(n.label))}" onclick="pvCf('${v.id}','${escA(RF[ix(n)])}',${ix(n)},this,event)" style="cursor:pointer"`:"";
+    const emitsR=RF.length&&(cfEmits(v,RF[ix(n)])||(ix(n)===0&&cfEmits(v,"row")));
+    const csArrow=(CS&&CS.rk===k)?(CS.dir==="asc"?" ▲":" ▼"):"";
+    const cfA=(!isG&&!(valsOnRows&&it.vi!=null)&&RF.length)?(emitsR?` data-k="${escA(String(n.label))}" onclick="pvCf('${v.id}','${escA(RF[ix(n)])}',${ix(n)},this,event)" style="cursor:pointer" title="Filter by this row"`:((v.sortable!==false&&CF.length)?` onclick="pvSortC('${v.id}','${escA(k)}')" style="cursor:pointer" title="Sort columns by this row"`:"")):"";
     const rl=isG?"Total":(n.path.length>1?pathLbl(n):String(n.label));
     let labels="";
-    if(nLab===1){ const pad=isG?0:(lvlView!=null?0:ix(n)*16)+((valsOnRows&&it.vi!=null)?16:0); labels=`<td class="pv-lbl" style="padding-left:${8+pad}px;${rowSty(it,rl)}${pRowHead(PI,rl)}"${cfA}>${(valsOnRows&&it.vi!=null)?"":tog}${lblTxt}</td>`; }
+    if(nLab===1){ const pad=isG?0:(lvlView!=null?0:ix(n)*16)+((valsOnRows&&it.vi!=null)?16:0); labels=`<td class="pv-lbl" style="padding-left:${8+pad}px;${rowSty(it,rl)}${pRowHead(PI,rl)}"${cfA}>${(valsOnRows&&it.vi!=null)?"":tog}${lblTxt}${csArrow}</td>`; }
     else { for(let c=0;c<RF.length;c++){ let t="";
         if(valsOnRows&&it.vi!=null){ t=c===RF.length-1?vLab(it.vi):""; }
         else if(isG){ t=c===0?"Total":""; }
@@ -3643,9 +3524,9 @@ function fmtTable(v,id){ return `
     </div>
     <div class="sec collapsed"><div class="sech">Estructura</div>
       <div style="margin-top:6px"><label>Resaltar top-N (JSON, opcional)</label><input id="e_topn" type="text" class="fxjson" value="${escA(v.topN?JSON.stringify(v.topN):"")}" placeholder='{"col":"production","n":3}'></div>
-      <div style="margin-top:8px"><label>Niveles de fila · jerarquía (una columna por línea, de arriba a abajo)</label>
+      <div style="margin-top:8px"><label>Row levels (old) · tables are flat now: use a matrix with row fields instead</label>
         <textarea id="e_rowlevels" class="fxjson" style="min-height:48px;width:100%" placeholder="Market Group&#10;Market">${esc((v.rowLevels||[]).join("\n"))}</textarea>
-        <div class="hint">Agrupa la tabla por estas columnas en orden, plegable con ▸/▾ (subtotales en columnas aditivas). La última es la hoja; las columnas de nivel dejan de mostrarse como columnas de valor. Vacío = tabla plana.</div></div>
+        <div class="hint">Kept only so old reports keep working: a table with row levels is drawn as a matrix. New visuals: Matrix → Structure · levels.</div></div>
     </div>`; }
 /* Entrada única del editor de formato de rejilla; C3+ fusionan aquí las secciones compartidas. */
 /* ── #166 step 4 · editor: Structure (fields) + Totals for matrices with levels ─────────────────────────── */
