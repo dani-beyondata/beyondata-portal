@@ -2002,7 +2002,7 @@ function _isEch(v){ return !!(v&&typeof VIS!=="undefined"&&VIS[v.type]&&VIS[v.ty
 function _visualThemeChanged(v){ _applyVisualThemeLive(v);                 // KPIs/tablas repintan vía CSS vars; los gráficos echarts re-renderizan
   if(_isEch(v)){ try{renderVisual(v);}catch(e){} try{ if($("body___pv")&&typeof _editIdx!=="undefined"&&CP().visuals[_editIdx]&&CP().visuals[_editIdx].id===v.id) fsPreview(); }catch(e){} } }
 /* Vía genérica (seam real, lista para los presets 'columns' cuando lleguen): 1 SQL → fila → slots */
-async function kpiFetchRow(v){ try{ const rows=await q(applyWhere(v.sql,null,v)); return rows[0]||{}; }catch(e){ return {}; } }
+async function kpiFetchRow(v){ try{ const rows=await q(applyRF(applyWhere(effSQL(v),null,v),v)); return rows[0]||{}; }catch(e){ return {}; } }   // #169 KPI: filtros de resultado + metric group, como el resto de visuales
 /* #10 · un color del SQL puede ser un HEX escrito o un TOKEN del tema, los dos.
    kcol normaliza: #hex / rgb() / hsl() / color CSS con nombre → literal (el SQL manda, fijo);
    var(--k-good) o --k-good → se usan como variable (siguen el tema); nombres amistosos
@@ -2919,7 +2919,8 @@ function progStart(n){ const b=$("bd-progbar"),t=$("bd-prog"); if(b){b.style.opa
 function progTick(done,n){ const b=$("bd-progbar"),t=$("bd-prog"); const pct=n?Math.round(done/n*100):100; if(b)b.style.width=pct+"%"; if(t)t.textContent="⟳ Cargando "+done+"/"+n; }
 function progEnd(){ const b=$("bd-progbar"),t=$("bd-prog"); if(b){b.style.width="100%"; setTimeout(()=>{b.style.opacity="0";b.style.width="0%";},300);} if(t){clearTimeout(t._t); t._t=setTimeout(()=>{t.style.opacity="0";t.textContent="";},300);} }
 // Fase 2 · carga en paralelo con pool acotado (respeta el backend) + dedupe (QCACHE) + progreso
-async function _renderPool(vis){ const n=vis.length; if(!n)return; let done=0, i=0; const show=n>1;
+async function _renderPool(vis){ vis=vis.slice().sort((a,b)=>((+a.y||0)-(+b.y||0))||((+a.x||0)-(+b.x||0)));   // #169 primero lo de arriba (lo que se ve antes), luego izquierda→derecha
+  const n=vis.length; if(!n)return; let done=0, i=0; const show=n>1;
   let barOn=false, barT=0;
   if(show) barT=setTimeout(()=>{ barOn=true; progStart(n); progTick(done,n); },160);  // la barra solo aparece si tarda >160ms (consultas reales); un cambio servido de caché no la enseña
   const size=Math.min(6,n); const worker=async()=>{ while(i<n){ const v=vis[i++]; try{ await renderVisual(v); if(v.autoHeight&&(v.type==="table"||v.type==="matrix"))applyAutoHeight(); }catch(e){} done++; if(barOn)progTick(done,n); } };   // #2: reajusta la tabla al instante, sin esperar al resto del pool
