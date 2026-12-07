@@ -818,7 +818,7 @@ function toCSV(rows){ if(!rows.length)return ""; const cols=Object.keys(rows[0])
 function sqlVals(values){ return values.map(v=>typeof v==="number"?v:`'${String(v).replace(/'/g,"''")}'`).join(","); }
 const FILTERS={};
 /* ¿el filtro está activo? (IN con valores, rango con límites, o relativo con predicado) */
-function fActive(f){ if(!f)return false; if(f.kind==="rel")return !!f.pred; if(f.kind==="range")return (f.min!=null&&f.min!=="")||(f.max!=null&&f.max!==""); return !!(f.values&&f.values.length); }
+function fActive(f){ if(!f)return false; if(f.kind==="rel")return !!f.pred; if(f.kind==="preset")return !!(f.values&&f.values.length); if(f.kind==="range")return (f.min!=null&&f.min!=="")||(f.max!=null&&f.max!==""); return !!(f.values&&f.values.length); }
 /* traduce un filtro a su predicado SQL sobre su columna */
 function predOf(f){ const c=f.column;
   if(f.kind==="rel") return f.pred||null;
@@ -826,10 +826,18 @@ function predOf(f){ const c=f.column;
     const lo=(f.min!=null&&f.min!=="")?`${col} >= ${lit(f.min)}`:null, hi=(f.max!=null&&f.max!=="")?`${col} <= ${lit(f.max)}`:null;
     const p=[lo,hi].filter(Boolean).join(" AND "); return p?`(${p})`:null; }
   if(!f.values||!f.values.length)return null; return `${c} IN (${sqlVals(f.values)})`; }
+/* #171 · slicer de presets: cada opción es {label, where} sobre la tabla del slicer; varias elegidas = OR */
+function presetPred(v,labels){ if(!v||!Array.isArray(v.presets))return null; const ws=v.presets.filter(p=>labels.includes(p.label)&&p.where&&String(p.where).trim()).map(p=>"("+String(p.where).trim()+")"); return ws.length?"("+ws.join(" OR ")+")":null; }
 /* FILTROS = un bloque WITH por tabla, ya filtrada por SUS PROPIOS slicers (columnas de esa tabla).
    Sin relaciones ni semi-joins: para cruzar tablas, escribe el JOIN en tu SQL. */
 function cteDefs(includeCf,exclSrc){ if(includeCf===undefined)includeCf=true; const ids=new Set(CP().visuals.map(v=>v.id)); const byTable={};
-  for(const key in FILTERS){ if(!ids.has(key))continue; const f=FILTERS[key]; if(!fActive(f))continue; if(!(tableCols[f.table]||[]).includes(f.column))continue; const p=predOf(f); if(p)(byTable[f.table]=byTable[f.table]||[]).push(p); }
+  for(const key in FILTERS){ if(!ids.has(key))continue; const f=FILTERS[key]; if(!fActive(f))continue;
+    if(f.kind==="preset"){ if(!tableCols[f.table])continue; const p=presetPred(CP().visuals.find(x=>x.id===key),f.values); if(p)(byTable[f.table]=byTable[f.table]||[]).push(p); continue; }   // #171 opciones = condiciones SQL (OR)
+    if(!(tableCols[f.table]||[]).includes(f.column))continue; const p=predOf(f); if(p)(byTable[f.table]=byTable[f.table]||[]).push(p); }
+  // #171 · «Todos» en un slicer con query de opciones = todas las opciones que la query devolvió (no toda la tabla)
+  for(const v of CP().visuals){ if(v.type!=="slicer"||!v.optSQL||!v.optSQL.trim()||fActive(FILTERS[v.id]))continue; const m=slicerMode(v); if(m!=="list"&&m!=="search")continue;
+    if(!(tableCols[v.slTable]||[]).includes(v.slColumn))continue; const vals=(SLOPTS[v.id]||[]).map(o=>o.value).filter(x=>x!==null&&x!==undefined); if(!vals.length)continue;   // la lista ya cargada (se carga antes de pintar): da igual cómo se llame la columna; si la query falla o no da nada, sin filtro
+    (byTable[v.slTable]=byTable[v.slTable]||[]).push(`${v.slColumn} IN (${sqlVals(vals)})`); }
   if(includeCf){ const cfb=cfPredsByTable(exclSrc); for(const t in cfb)for(const p of cfb[t])(byTable[t]=byTable[t]||[]).push(p); }  // #78: crossfilters al MISMO CTE por tabla (AND)
   // Solo envolvemos las tablas con filtro ACTIVO (no las 23 en passthrough): sin filtros,
   // cteDefs=[] y applyWhere devuelve el SQL tal cual (overhead cero).
@@ -1252,6 +1260,7 @@ window.redo=async()=>{ if(!_fut.length)return; const s=_fut.pop(); _hist.push(s)
 let SLOPTS={};
 function slicerMode(v){ return v.slMode||(v.slKind==="month"?"month":(v.slKind==="prop"?"prop":"list")); }
 async function slicerOpts(v){ const mode=slicerMode(v);
+  if(mode==="preset") return (v.presets||[]).filter(p=>p&&p.label).map(p=>({value:p.label,label:p.label}));   // #171
   if(mode==="month") return MN.map((m,i)=>({value:i+1,label:m}));
   if(mode==="prop"){ const r=await q("SELECT property_id,property_name FROM properties ORDER BY property_name"); return r.map(p=>({value:p.property_id,label:p.property_name})); }
   if(mode==="list"||mode==="search"){ try{
@@ -1266,7 +1275,7 @@ async function slicerOpts(v){ const mode=slicerMode(v);
   if(mode==="numrange"||mode==="daterange"){ try{ const r=await q(`SELECT MIN(${v.slColumn}) lo, MAX(${v.slColumn}) hi FROM ${v.slTable} WHERE ${v.slColumn} IS NOT NULL`); return {min:r[0].lo,max:r[0].hi}; }catch(e){ return {min:0,max:0}; } }
   return []; }
 async function buildSlicerOpts(){ SLOPTS={}; for(const v of DASH.pages.flatMap(p=>p.visuals).filter(x=>x.type==="slicer")){ SLOPTS[v.id]=await slicerOpts(v);
-  if(v.slDefault&&v.slDefault.length&&!FILTERS[v.id]) FILTERS[v.id]={kind:"in",table:v.slTable,column:v.slColumn,values:v.slDefault.slice(),label:v.label,src:"slicer"}; } }
+  if(v.slDefault&&v.slDefault.length&&!FILTERS[v.id]) FILTERS[v.id]={kind:slicerMode(v)==="preset"?"preset":"in",table:v.slTable,column:v.slColumn,values:v.slDefault.slice(),label:v.label,src:"slicer"}; } }
 let SLSEARCH={}, SLOPEN={}, _slT=null;
 const RELOPTS=[{id:"ytd",label:"YTD"},{id:"mtd",label:"Este mes"},{id:"last7",label:"Últimos 7"},{id:"last30",label:"Últimos 30"},{id:"year",label:"Este año"}];
 function renderSlicer(v){ const el=$("body_"+v.id); if(!el)return; const inPanel=(v.dock||"panel")==="panel"; const mode=slicerMode(v);
@@ -1465,7 +1474,7 @@ function cfBuildCte(table,column,sql){ if(!table||!column)return "";
 window.slSearch=(id,qv)=>{ SLSEARCH[id]=qv; const v=CP().visuals.find(x=>x.id===id); renderSlicer(v); const host=$("body_"+id); const inp=host&&host.querySelector(".sl-search"); if(inp){ inp.focus(); try{inp.setSelectionRange(inp.value.length,inp.value.length);}catch(e){} } };
 window.slTog=(id,i)=>{ const v=CP().visuals.find(x=>x.id===id); const opt=(SLOPTS[id]||[])[i]; if(!opt)return; const val=opt.value; const f=FILTERS[id]; let cur=(f&&f.values)?f.values.slice():[];
   if(v.selMode==="single"){ cur=(cur.length===1&&cur[0]===val)?[]:[val]; } else { const j=cur.indexOf(val); j<0?cur.push(val):cur.splice(j,1); }
-  if(cur.length)FILTERS[id]={kind:"in",table:v.slTable,column:v.slColumn,values:cur,label:v.label,src:"slicer"}; else delete FILTERS[id];
+  if(cur.length)FILTERS[id]={kind:slicerMode(v)==="preset"?"preset":"in",table:v.slTable,column:v.slColumn,values:cur,label:v.label,src:"slicer"}; else delete FILTERS[id];
   renderSlicer(v); if((v.dock||"panel")==="panel")paintPanel(); refreshAfterFilter([v.slTable]); };
 window.slAll=id=>{ const v=CP().visuals.find(x=>x.id===id); delete FILTERS[id]; renderSlicer(v); if((v.dock||"panel")==="panel")paintPanel(); refreshAfterFilter([v.slTable]); };
 window.slDD=id=>{ SLOPEN[id]=!SLOPEN[id]; const v=CP().visuals.find(x=>x.id===id); renderSlicer(v); };
@@ -3753,8 +3762,12 @@ function readKpi(v){ v.label=$("e_label")?.value||v.title; if($("e_kind"))v.kind
     const fmt={}; let anyFmt=false; for(const s of pr.slots){ const fe=$("e_slotfmt_"+s.key); if(fe){anyFmt=true; fmt[s.key]=fe.value;} } if(anyFmt)v.slotFmt=fmt; }
   else { if($("e_sqlcy")&&!LIVE)v.sqlCY=$("e_sqlcy").value; if($("e_sqltgt")&&!LIVE)v.sqlTGT=$("e_sqltgt").value; } }
 function readHtml(v){ if($("e_sql")&&!LIVE)v.sql=$("e_sql").value; }
+/* #171 · filas del editor de presets */
+function slPresetRowHTML(p){ p=p||{}; return `<div class="slpre" style="display:grid;grid-template-columns:150px 1fr 26px;gap:6px;margin:4px 0"><input class="slpre-l" type="text" placeholder="Last 30 days" value="${esc(p.label||"")}"><input class="slpre-w" type="text" placeholder="date between current_date - 30 and current_date" value="${esc(p.where||"")}" style="font-family:monospace"><button type="button" class="btn sm" title="Quitar" onclick="this.parentNode.remove()">✕</button></div>`; }
+window.slPresetAdd=()=>{ const h=$("e_slpresets"); if(h)h.insertAdjacentHTML("beforeend",slPresetRowHTML()); };
 async function readSlicer(v){ if($("e_sltable"))v.slTable=$("e_sltable").value; if($("e_slcol"))v.slColumn=$("e_slcol").value; if($("e_sllabel"))v.label=$("e_sllabel").value; if($("e_sldock"))v.dock=$("e_sldock").value;
   if($("e_sloptsql")){ const t=$("e_sloptsql").value.trim(); if(t)v.optSQL=t; else delete v.optSQL; }
+  if($("e_slpresets")){ const ps=[...$("e_slpresets").querySelectorAll(".slpre")].map(r=>({label:r.querySelector(".slpre-l").value.trim(),where:r.querySelector(".slpre-w").value.trim()})).filter(p=>p.label&&p.where); if(ps.length)v.presets=ps; else delete v.presets; }
   if($("e_slmode"))v.slMode=$("e_slmode").value; if($("e_slsel"))v.selMode=$("e_slsel").value; if($("e_slcounts"))v.showCounts=$("e_slcounts").checked;
   if($("e_slsort"))v.slSort=$("e_slsort").value; if($("e_slshape"))v.slShape=$("e_slshape").value;
   if($("e_slrangefmt")){ const rf=$("e_slrangefmt").value; if(rf&&rf!=="num")v.rangeFmt=rf; else delete v.rangeFmt; }
@@ -3950,8 +3963,9 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
     <div class="row" style="margin-top:6px"><div><label>Título — posición</label><select id="e_sltpos">${[["top","Arriba"],["left","Izquierda"],["hidden","Oculto"]].map(([val,lab])=>`<option value="${val}" ${((v.slTitleFmt&&v.slTitleFmt.pos)||"top")===val?"selected":""}>${lab}</option>`).join("")}</select></div><div><label>Tamaño</label><input id="e_sltsize" type="number" step="0.5" value="${(v.slTitleFmt&&v.slTitleFmt.size)||10}"></div><div><label>Grosor</label><select id="e_sltweight">${[["400","Normal"],["600","Semi"],["700","Negrita"],["800","Extra"]].map(([val,lab])=>`<option value="${val}" ${String((v.slTitleFmt&&v.slTitleFmt.weight)||700)===val?"selected":""}>${lab}</option>`).join("")}</select></div><div><label>Color</label>${colorField("e_sltcolor",(v.slTitleFmt&&v.slTitleFmt.color)||"#6B7A82")}</div></div>
     <div class="hint" style="margin:-2px 0 4px">El formato de título aplica al slicer en <b>lienzo</b>; en el panel de filtros el título lo pinta el panel (épica #100).</div>
     <div style="margin-top:6px"><label>Query de opciones (opcional)</label><textarea id="e_sloptsql" class="fxjson" style="min-height:52px;width:100%" placeholder="SELECT property_name AS val FROM properties WHERE company_id='…' ORDER BY property_name">${esc(v.optSQL||"")}</textarea><div class="hint">Si la rellenas, las opciones del filtro salen de esta query (devuelve <code>val</code> y opcional <code>label</code>) en vez de la columna. Útil para acotar por company.</div></div>
-    <div class="row" style="margin-top:6px"><div><label>Modo</label><select id="e_slmode">${slModeOpt("list","Lista")}${slModeOpt("search","Lista + buscador")}${slModeOpt("daterange","Rango de fechas")}${slModeOpt("relative","Fechas relativas")}${slModeOpt("numrange","Rango numérico")}</select></div><div><label>Selección</label><select id="e_slsel"><option value="multi" ${v.selMode!=="single"?"selected":""}>Múltiple</option><option value="single" ${v.selMode==="single"?"selected":""}>Única</option></select></div><div><label>Recuentos</label><label style="display:flex;align-items:center;gap:6px;height:32px"><input type="checkbox" id="e_slcounts" ${v.showCounts?"checked":""}> mostrar (n)</label></div></div>
+    <div class="row" style="margin-top:6px"><div><label>Modo</label><select id="e_slmode">${slModeOpt("list","Lista")}${slModeOpt("search","Lista + buscador")}${slModeOpt("daterange","Rango de fechas")}${slModeOpt("relative","Fechas relativas")}${slModeOpt("numrange","Rango numérico")}${slModeOpt("preset","Presets (condición SQL)")}</select></div><div><label>Selección</label><select id="e_slsel"><option value="multi" ${v.selMode!=="single"?"selected":""}>Múltiple</option><option value="single" ${v.selMode==="single"?"selected":""}>Única</option></select></div><div><label>Recuentos</label><label style="display:flex;align-items:center;gap:6px;height:32px"><input type="checkbox" id="e_slcounts" ${v.showCounts?"checked":""}> mostrar (n)</label></div></div>
     <div class="row" style="margin-top:6px"><div><label>Orden (lista)</label><select id="e_slsort">${[["label_asc","A → Z"],["label_desc","Z → A"],["count_desc","Recuento ↓"],["count_asc","Recuento ↑"]].map(([val,lab])=>`<option value="${val}" ${(v.slSort||"label_asc")===val?"selected":""}>${lab}</option>`).join("")}</select></div><div><label>Forma (lista)</label><select id="e_slshape">${[["pills","Píldoras"],["list","Lista (check/radio)"],["dropdown","Desplegable"]].map(([val,lab])=>`<option value="${val}" ${(v.slShape||"pills")===val?"selected":""}>${lab}</option>`).join("")}</select></div><div><label>Formato nº (rango)</label><select id="e_slrangefmt">${[["num","Número"],["int","Entero"],["money","Moneda"],["keur","k€"],["pct","%"]].map(([val,lab])=>`<option value="${val}" ${(v.rangeFmt||"num")===val?"selected":""}>${lab}</option>`).join("")}</select></div></div>
+    <div style="margin-top:6px"><label>Presets (modo «Presets»): nombre + condición SQL sobre la tabla del slicer</label><div id="e_slpresets">${(v.presets||[]).map(p=>slPresetRowHTML(p)).join("")}</div><button type="button" class="btn sm" onclick="slPresetAdd()">＋ Opción</button><div class="hint">Cada opción filtra la tabla <code>${esc(v.slTable||"")}</code> con su condición (lo que iría tras <code>WHERE</code>), p.ej. <code>date between current_date - 30 and current_date</code>. Varias elegidas = <b>OR</b>. «Todos» = sin filtro. Admite <code>$CY</code>/<code>$LY</code>.</div></div>
     <div><label>Selección por defecto (valores separados por coma)</label><input id="e_sldef" type="text" value="${esc((v.slDefault||[]).join(", "))}"></div>
     <div class="hint"><b>Rango de fechas</b> y <b>relativas</b> (YTD, últimos 7/30…) necesitan una columna de fecha (p.ej. <code>checkin_date</code>, <code>stay_date</code>). <b>Rango numérico</b>, una columna numérica (<code>production</code>, <code>booking_window</code>). Selección <b>única</b>, recuentos y buscador aplican al modo lista.</div>
     ${(()=>{ const aff=slicerAffects(v.slTable); return `<div class="${aff.length?"cte-note":"cte-warn"}" style="margin-top:7px">${aff.length?`Este slicer filtra <b>${aff.length}</b> visual(es) que usan <code>${esc(v.slTable||"")}</code>: ${aff.map(x=>esc(x.title||x.id)).join(", ")}.`:`⚠ Ningún visual de esta página usa <code>${esc(v.slTable||"")}</code>, así que este slicer <b>no filtra nada</b> todavía. Usa <code>FROM ${esc(v.slTable||"tabla")}</code> en algún visual.`}</div>`; })()}`:"";
