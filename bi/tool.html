@@ -4119,7 +4119,7 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
     sqlInner=`<div><label>SQL</label><textarea id="e_sql" style="min-height:240px">${esc(v.sql||"")}</textarea></div>`; }
   else if(c==="kpi"){ const pk=v.preset||"classic"; const pr=KPI_PRESETS[pk]||KPI_PRESETS.classic;
     const pbtn=(k,p)=>`<div onclick="kpiSetPreset('${k}')" style="flex:1;min-width:88px;cursor:pointer;border:2px solid ${pk===k?"#12776b":"var(--border)"};background:${pk===k?"#e7f4f1":"#fff"};border-radius:10px;padding:9px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;color:${pk===k?"#0d5a50":"var(--teal-d)"}">${KPI_PRESET_ICO(k,26)}<span style="font-size:11px;font-weight:600;color:var(--ink,#1a1d24);text-align:center;line-height:1.1">${esc(p.name||k)}</span></div>`;
-    const psel=`<div><label>Modelo de KPI</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">${Object.entries(KPI_PRESETS).map(([k,p])=>pbtn(k,p)).join("")}</div></div>`;
+    const psel=`<div id="kpi_model"><label>Modelo de KPI</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">${Object.entries(KPI_PRESETS).map(([k,p])=>pbtn(k,p)).join("")}</div></div>`;
     if(pr.dataMode==="columns"){
       const cols=[...new Set([..._kpiCols,...Object.values(v.slotMap||{})].filter(Boolean))];
       const opt=sel=>`<option value="">— sin asignar —</option>`+cols.map(c=>`<option value="${esc(c)}" ${sel===c?"selected":""}>${esc(c)}</option>`).join("");
@@ -4189,7 +4189,23 @@ function attachFsResize(){ const h=$("fs_resize"); if(!h||h._wired)return; h._wi
     const mv=ev=>{ let w=body.right-ev.clientX; w=Math.max(360,Math.min(window.innerWidth*0.72,w)); _fsW=Math.round(w); $("fs_right").style.width=_fsW+"px"; if(charts["__pv"])charts["__pv"].resize(); };
     const up=()=>{ h.classList.remove("drag"); document.removeEventListener("pointermove",mv); document.removeEventListener("pointerup",up); try{localStorage.setItem("bd_fsw",_fsW);}catch(_){} };
     document.addEventListener("pointermove",mv); document.addEventListener("pointerup",up); }); }
-function attachFsEditor(v,id){ $("fs_right").innerHTML=editorFormHTML(v,id); if(v.type==="slicer"&&window.slPresetCheckAll)slPresetCheckAll();
+/* #174 · segunda pasada de pestañas: mueve (sin rehacer) tres bloques al sitio que les toca; ids intactos, guardar los lee igual */
+const FS_COLIDS=["e_x2","e_y2","e_series","e_tgroup","e_csource","e_ctarget","e_cvalue","e_datecol","e_labelcol","e_xcol","e_ycol","e_zcol"];
+function fsRestructure(root){ const pane=k=>root.querySelector(`.fspane[data-pane="${k}"]`); const mk=(t)=>{ const d=document.createElement("div"); d.className="sec"; d.innerHTML=`<div class="sech">${t}</div>`; return d; };
+  // 1 · Modelo de KPI → Formato (es el aspecto de la tarjeta; el SQL y las columnas se quedan en Datos)
+  const km=root.querySelector("#kpi_model"), pf=pane("formato");
+  if(km&&pf){ const sec=mk("Modelo de KPI"); sec.appendChild(km); const caja=[...pf.children].find(x=>/^Caja/.test((x.querySelector(".sech")||{}).textContent||"")); caja?caja.after(sec):pf.prepend(sec); }
+  // 2 · Columnas que usa el gráfico (X / Y / serie / origen / destino…) → Datos, justo después del SQL
+  const pd=pane("datos"); const cells=FS_COLIDS.map(id=>root.querySelector("#"+id)).filter(Boolean).map(el=>{ const row=el.closest(".row"); return row&&el.parentElement.parentElement===row?el.parentElement:el.parentElement; });
+  if(pd&&cells.length){ const sec=mk("Columnas que usa el visual"); const grid=document.createElement("div"); grid.className="row"; sec.appendChild(grid);
+    sec.insertAdjacentHTML("beforeend",`<div class="hint">Nombres de columna que devuelve tu SQL y que el gráfico usa para cada eje / papel.</div>`);
+    const rows=new Set(); cells.forEach(c=>{ const r=c.parentElement; if(r&&r.classList.contains("row"))rows.add(r); grid.appendChild(c); });
+    rows.forEach(r=>{ if(!r.children.length)r.remove(); });
+    const sql=[...pd.children].find(x=>/^(SQL|Datos \(SQL\))/.test((x.querySelector(".sech")||{}).textContent||"")); sql?sql.after(sec):pd.appendChild(sec); }
+  // 3 · ECharts avanzado (JSON) → Avanzado
+  const ec=root.querySelector("#e_echarts"), pa=pane("avanzado");
+  if(ec&&pa){ const det=ec.closest("details")||ec.parentElement; const sec=mk("ECharts avanzado (JSON)"); sec.appendChild(det); if(det.tagName==="DETAILS")det.open=true; pa.prepend(sec); } }
+function attachFsEditor(v,id){ $("fs_right").innerHTML=editorFormHTML(v,id); fsRestructure($("fs_right")); if(v.type==="slicer"&&window.slPresetCheckAll)slPresetCheckAll();
   if(SQP.id!==id)sqpInit(v); sqpRefresh(); ["e_sql","e_sqlcy"].forEach(x=>{ const ta=$(x); if(ta)ta.addEventListener("input",()=>{ clearTimeout(window._sqpT); window._sqpT=setTimeout(sqpRefresh,350); }); });
   ["e_sql","e_sqlcy","e_sqltgt"].forEach(x=>{ if($(x))attachHL($(x)); }); if($("e_json"))attachHLWith($("e_json"),hlJSON); if($("e_echarts"))attachHLWith($("e_echarts"),hlJSON); if($("e_html")){ attachHLWith($("e_html"),hlHTML); const sw=$("e_html").closest(".sqlwrap"); if(sw)sw.classList.add("wrap"); }
   wireLive();
