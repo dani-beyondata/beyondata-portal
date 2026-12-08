@@ -400,6 +400,26 @@ table.dt.mx.frz1 tbody tr.mx-sub td:first-child{background:var(--sub-bg,var(--k-
   #fs_preview{flex:1 1 auto;position:relative;display:flex;align-items:center;justify-content:center;overflow:auto}
   #fs_preview .gcard{position:relative;box-shadow:0 6px 26px rgba(16,40,50,.14)}
   #fs_preview .gcard.fsfill{position:absolute;inset:6px}
+  /* #173 · pestañas del editor de un visual + panel SQL por capas */
+  .fstabs{position:sticky;top:-14px;z-index:5;margin:-14px -16px 2px;padding:10px 16px 0;background:var(--surface);border-bottom:1px solid var(--border);display:flex;gap:2px;flex-wrap:wrap}
+  .fstab{font:inherit;font-size:13px;font-weight:700;padding:8px 14px;border:1px solid transparent;border-bottom:none;border-radius:8px 8px 0 0;background:transparent;color:var(--muted);cursor:pointer;margin-bottom:-1px}
+  .fstab.on{background:var(--surface);color:#1E3A5F;border-color:var(--border);box-shadow:inset 0 3px 0 #3D65A8}
+  .fspane{display:none;flex-direction:column;gap:12px} .fspane.on{display:flex}
+  .sqp{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:#fff}
+  .sqp h4{margin:0 0 6px;font-size:12.5px;display:flex;align-items:center;gap:8px}
+  .sqp .chip{font:inherit;font-size:12px;padding:4px 9px;border-radius:6px;border:1px solid #CBD5E1;background:#fff;color:#334155;cursor:pointer}
+  .sqp .chip.on{background:#1E3A5F;border-color:#1E3A5F;color:#fff}
+  .sqp-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:19px;overflow:auto;border:1px solid #E2E8F0;border-radius:6px;background:#fff;color:#1A2430}
+  .sqp-code .ln{display:flex;white-space:pre;border-left:4px solid #E2E8F0;min-height:19px}
+  .sqp-code .ln b.n{font-weight:400;color:#94A3B8;width:34px;flex:none;text-align:right;padding-right:8px;user-select:none}
+  .sqp-code .ln.cte{background:#E3EDFA;border-left-color:#3D65A8} .sqp-code .ln.rf{background:#DCEFDF;border-left-color:#2F855A}
+  .sqp-code .ln i.tag{margin-left:auto;padding:0 8px;font-style:normal;font-size:10.5px;color:#475569;white-space:nowrap}
+  .sqp-code .par{background:#FBE7A1;border-radius:3px}
+  .sqp-code .tk-kw{color:#0b63c4} .sqp-code .tk-fn{color:#9a6a00} .sqp-code .tk-str{color:#0a7a2f} .sqp-code .tk-num{color:#b4322a} .sqp-code .tk-tok{color:#b4329a} .sqp-code .tk-com{color:#64748B}
+  .sqp-leg{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:#475569;margin:6px 0} .sqp-leg i{display:inline-block;width:11px;height:11px;vertical-align:-1px;margin-right:4px;border-left:3px solid}
+  .sqpfull{position:fixed;inset:3vh 3vw;z-index:4000;background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden}
+  .sqpfull .sqp-code{font-size:14px;line-height:22px} .sqpfull .sqp-code .ln{min-height:22px}
+  .sqpback{position:fixed;inset:0;z-index:3999;background:rgba(15,23,42,.45)}
   #fs_right{flex:0 0 auto;width:544px;max-width:50vw;border-left:1px solid var(--border);background:var(--surface);overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
   #fs_resize{flex:0 0 7px;cursor:ew-resize;background:transparent;position:relative;align-self:stretch}
   #fs_resize::after{content:"";position:absolute;top:50%;left:2px;width:3px;height:48px;background:var(--border);border-radius:3px;transform:translateY(-50%);transition:background .12s}
@@ -827,10 +847,16 @@ function predOf(f){ const c=f.column;
     const p=[lo,hi].filter(Boolean).join(" AND "); return p?`(${p})`:null; }
   if(!f.values||!f.values.length)return null; return `${c} IN (${sqlVals(f.values)})`; }
 /* #171 · slicer de presets: cada opción es {label, where} sobre la tabla del slicer; varias elegidas = OR */
-function presetPred(v,labels){ if(!v||!Array.isArray(v.presets))return null; const ws=v.presets.filter(p=>labels.includes(p.label)&&p.where&&String(p.where).trim()).map(p=>"("+String(p.where).trim()+")"); return ws.length?"("+ws.join(" OR ")+")":null; }
+function presetSQL(p){ return String((p&&p.sql)||"").trim().replace(/;+\s*$/,""); }
+function presetPred(v,labels){ if(!v||!Array.isArray(v.presets))return null; const col=v.slColumn; const pick=v.presets.filter(p=>p&&labels.includes(p.label));
+  const qs=pick.map(presetSQL).filter(Boolean);   // #172 cada opción = una SELECT completa que devuelve la columna del slicer (vale select *)
+  const ws=pick.filter(p=>!presetSQL(p)&&p.where&&String(p.where).trim()).map(p=>"("+String(p.where).trim()+")");   // compat: formato anterior {where}
+  const parts=[]; if(qs.length&&col)parts.push(`${col} IN (${qs.map((q,i)=>`SELECT _p${i}.${col} FROM (${q}) _p${i}`).join(" UNION ")})`); parts.push(...ws);
+  return parts.length?(parts.length>1?"("+parts.join(" OR ")+")":parts[0]):null; }
 /* FILTROS = un bloque WITH por tabla, ya filtrada por SUS PROPIOS slicers (columnas de esa tabla).
    Sin relaciones ni semi-joins: para cruzar tablas, escribe el JOIN en tu SQL. */
-function cteDefs(includeCf,exclSrc){ if(includeCf===undefined)includeCf=true; const ids=new Set(CP().visuals.map(v=>v.id)); const byTable={};
+/* #172 · predicados de los slicers de la página, por tabla: UNA sola fuente para el CTE que se envía y para la vista previa del editor */
+function slicerPredsByTable(){ const ids=new Set(CP().visuals.map(v=>v.id)); const byTable={};
   for(const key in FILTERS){ if(!ids.has(key))continue; const f=FILTERS[key]; if(!fActive(f))continue;
     if(f.kind==="preset"){ if(!tableCols[f.table])continue; const p=presetPred(CP().visuals.find(x=>x.id===key),f.values); if(p)(byTable[f.table]=byTable[f.table]||[]).push(p); continue; }   // #171 opciones = condiciones SQL (OR)
     if(!(tableCols[f.table]||[]).includes(f.column))continue; const p=predOf(f); if(p)(byTable[f.table]=byTable[f.table]||[]).push(p); }
@@ -838,6 +864,8 @@ function cteDefs(includeCf,exclSrc){ if(includeCf===undefined)includeCf=true; co
   for(const v of CP().visuals){ if(v.type!=="slicer"||!v.optSQL||!v.optSQL.trim()||fActive(FILTERS[v.id]))continue; const m=slicerMode(v); if(m!=="list"&&m!=="search")continue;
     if(!(tableCols[v.slTable]||[]).includes(v.slColumn))continue; const vals=(SLOPTS[v.id]||[]).map(o=>o.value).filter(x=>x!==null&&x!==undefined); if(!vals.length)continue;   // la lista ya cargada (se carga antes de pintar): da igual cómo se llame la columna; si la query falla o no da nada, sin filtro
     (byTable[v.slTable]=byTable[v.slTable]||[]).push(`${v.slColumn} IN (${sqlVals(vals)})`); }
+  return byTable; }
+function cteDefs(includeCf,exclSrc){ if(includeCf===undefined)includeCf=true; const byTable=slicerPredsByTable();
   if(includeCf){ const cfb=cfPredsByTable(exclSrc); for(const t in cfb)for(const p of cfb[t])(byTable[t]=byTable[t]||[]).push(p); }  // #78: crossfilters al MISMO CTE por tabla (AND)
   // Solo envolvemos las tablas con filtro ACTIVO (no las 23 en passthrough): sin filtros,
   // cteDefs=[] y applyWhere devuelve el SQL tal cual (overhead cero).
@@ -982,8 +1010,7 @@ function pageSlicerTables(){ const out=[],seen=new Set();
   for(const v of CP().visuals){ if(v.type==="slicer"&&v.slTable&&!seen.has(v.slTable)){ seen.add(v.slTable); out.push(v.slTable); } }
   return out; }
 function cteDisplay(v){
-  const sids=new Set(CP().visuals.filter(x=>x.type==="slicer").map(x=>x.id)); const pageT={};
-  for(const key in FILTERS){ if(!sids.has(key))continue; const f=FILTERS[key]; if(!fActive(f))continue; if(!(tableCols[f.table]||[]).includes(f.column))continue; const p=predOf(f); if(p)(pageT[f.table]=pageT[f.table]||[]).push(p); }
+  const pageT=slicerPredsByTable();   // #172 lo mismo que se envía (presets y «Todos» incluidos)
   const cfT=cfPredsByTable(v&&v.id);
   const tables=[...new Set([...Object.keys(pageT),...Object.keys(cfT)])]; if(!tables.length)return null;
   const sql=String((v&&(v.sql||v.html))||"").toLowerCase();
@@ -1020,6 +1047,64 @@ function cteBlockHTML(v){ const d=cteDisplay(v); if(!d)return "";
   return `<div style="margin-bottom:10px"><label>Filtros aplicados (automático)</label>`
     +`<pre class="sqlro">${body}</pre>${leg}${warn}`
     +`<div class="hint">Lo inyectan los <b>slicers de la página</b> y los <b>crossfilters</b> (no editable). Tu SQL hace <code>FROM tabla</code> y ya sale filtrado; para ignorarlo, escribe <code>FROM public.tabla</code>.</div></div>`; }
+/* ═══ #173 · Pestaña Datos: capas de la query + query final ═══
+   SQP.f = copia de FILTERS para PROBAR slicers en el editor sin tocar la página («Aplicar a la página» la vuelca). */
+let SQP={id:null,f:{}};
+function sqpInit(v){ SQP={id:v.id,f:JSON.parse(JSON.stringify(FILTERS))}; }
+function sqpWith(fn){ const keep={}; for(const k in FILTERS){ keep[k]=FILTERS[k]; delete FILTERS[k]; } Object.assign(FILTERS,JSON.parse(JSON.stringify(SQP.f)));
+  try{ return fn(); } finally{ for(const k in FILTERS)delete FILTERS[k]; Object.assign(FILTERS,keep); } }
+function sqpMainSQL(v){ const live=EDIT_ID===v.id&&$("fs_right"); const ta=live&&($("e_sql")||$("e_sqlcy")); return ta?ta.value:(effSQL(v)||""); }   // lo que hay escrito ahora en el editor
+function sqpMark(sql){ let s=String(sql); const ps=[...getParams(),...defaultParams().filter(d=>!getParams().some(p=>p.token===d.token))]; for(const p of ps) s=s.replace(_reTok(p.token),m=>"\u0005"+m+"\u0006"); return s; }
+function sqpBuild(v){ const main=sqpMainSQL(v);
+  return sqpWith(()=>{ const marked=subParams(applyRF(applyWhere(sqpMark(main),null,v),v)); const defs=cteDefs(!(v.crossfilter&&v.crossfilter.receive===false),v.id).map(d=>({table:d.table,txt:subParams(sqpMark(d.def))})); return {marked,defs,clean:marked.replace(/[\u0005\u0006]/g,"")}; }); }
+function sqpCodeHTML(b,v){ const txt=b.marked; const ranges=[]; // capas por rango de caracteres
+  for(const d of b.defs){ const i=txt.indexOf(d.txt); if(i>=0)ranges.push({a:i,z:i+d.txt.length,cls:"cte",tag:"slicer · "+d.table}); }
+  const wi=txt.search(/(^|\n)WITH\n/); if(ranges.length&&wi>=0){ const a=txt.indexOf("WITH",wi); ranges.push({a,z:a+4,cls:"cte",tag:"slicers → CTE"}); }
+  const rfa=txt.startsWith("SELECT * FROM (\n"); const rfz=txt.lastIndexOf("\n) _rf WHERE ");
+  if(rfa)ranges.push({a:0,z:15,cls:"rf",tag:"filtro de resultado · abre"}); if(rfz>=0)ranges.push({a:rfz+1,z:txt.length,cls:"rf",tag:"filtro de resultado · cierra"});
+  let pos=0; return txt.split("\n").map((ln,i)=>{ const a=pos, z=pos+ln.length; pos+=ln.length+1; const r=ranges.find(x=>x.a<=z&&x.z>a);   // la línea toca el rango
+    const tag=(r&&r.a>=a&&r.a<=z)?r.tag:"";   // etiqueta solo en la primera línea de cada capa
+    const code=hlSQL(ln).replace(/\n$/,"").replace(/\u0005/g,'<span class="par">').replace(/\u0006/g,"</span>");
+    return `<div class="ln ${r?r.cls:""}"><b class="n">${i+1}</b><span>${code||" "}</span>${tag?`<i class="tag">${esc(tag)}</i>`:""}</div>`; }).join(""); }
+function sqpSlicersHTML(v){ const main=sqpMainSQL(v); const sls=CP().visuals.filter(x=>x.type==="slicer");
+  if(!sls.length)return `<div class="hint">No hay slicers en esta página.</div>`;
+  const use=sls.filter(s=>s.slTable&&sqlRefUnq(main,s.slTable)), no=sls.filter(s=>!use.includes(s));
+  const row=s=>{ const f=SQP.f[s.id]; const sel=(f&&f.values)||[]; const m=slicerMode(s); const opts=SLOPTS[s.id]||[];
+    const chips=(m==="list"||m==="search"||m==="preset")&&opts.length?`<button type="button" class="chip ${sel.length?"":"on"}" onclick="sqpAll('${s.id}')">Todos</button>`+opts.slice(0,40).map((o,i)=>`<button type="button" class="chip ${sel.includes(o.value)?"on":""}" onclick="sqpTog('${s.id}',${i})">${esc(String(o.label??o.value))}</button>`).join("")+(opts.length>40?`<span class="hint">+${opts.length-40}</span>`:"")
+      :`<span class="hint">${fActive(f)?esc(String(f.values||f.pred||"activo")):"sin filtro"} · ${(m==="list"||m==="search"||m==="preset")?"sus opciones aún no se han cargado":"modo "+esc(m)+": se cambia en la página"}</span>`;
+    return `<div style="margin:6px 0"><div style="font-size:11px;font-weight:700;color:var(--muted)">${esc((s.label||s.id).toUpperCase())} · <code>${esc(s.slTable)}.${esc(s.slColumn||"")}</code> · ${esc(m)}</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${chips}</div></div>`; };
+  const changed=JSON.stringify(SQP.f)!==JSON.stringify(FILTERS);
+  return (use.length?use.map(row).join(""):`<div class="hint">Ningún slicer de la página filtra este visual: tu SQL no lee sus tablas.</div>`)
+    +(no.length?`<div class="hint" style="margin-top:4px">No aplican (tu SQL no lee su tabla): ${no.map(s=>`<b>${esc(s.label||s.id)}</b> <code>${esc(s.slTable||"")}</code>`).join(" · ")}</div>`:"")
+    +`<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span class="hint">${changed?"⚠ Vista previa distinta de la página":"Igual que la página"}</span><span style="flex:1"></span>${changed?`<button type="button" class="sm" onclick="sqpReset()">↺ Como la página</button><button type="button" class="sm primary" onclick="sqpApply()">Aplicar a la página</button>`:""}</div>`; }
+function sqpFinalHTML(v){ let b; try{ b=sqpBuild(v); }catch(e){ return `<div class="cte-warn">No se pudo montar la query: ${esc(e.message||e)}</div>`; }
+  const ps=getParams(); return `<div class="sqp-leg"><span><i style="background:#E3EDFA;border-color:#3D65A8"></i>CTE de slicers / crossfilters</span><span><i style="background:#fff;border-color:#E2E8F0"></i>SQL del visual</span><span><i style="background:#DCEFDF;border-color:#2F855A"></i>filtro de resultado</span><span><i style="background:#FBE7A1;border-color:#FBE7A1"></i>parámetro sustituido</span></div>`
+    +`<div class="sqp-code" style="max-height:420px">${sqpCodeHTML(b,v)}</div>`
+    +`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="sm" onclick="sqpCopy()">Copiar</button><button type="button" class="sm" onclick="sqpFull()">⤢ Pantalla completa</button><button type="button" class="sm primary" onclick="sqpRun()">▶ Ejecutar esta query (20 filas)</button><span class="hint" style="align-self:center">${ps.map(p=>`${esc(p.token)} = ${esc(String(p.value))}`).join(" · ")}</span></div><div id="sqp_res"></div>`; }
+function sqpTopHTML(v){ return `<div class="sqp" id="sqp_top"><h4>① Slicers que aplican a este visual <span class="hint" style="font-weight:400">prueba aquí: solo cambia esta vista previa</span></h4><div id="sqp_sl"></div></div>`; }   // se rellenan tras pintar el editor (sqpRefresh)
+function sqpBottomHTML(v){ return `<div class="sqp" id="sqp_bottom" style="border:2px solid #1E3A5F"><h4>Query final · lo que se envía a Supabase <span class="hint" style="font-weight:400">solo lectura · se edita en las secciones de arriba</span></h4><div id="sqp_final"></div></div>`; }
+function sqpRefresh(){ const v=CP().visuals.find(x=>x.id===EDIT_ID); if(!v||SQP.id!==v.id)return; if($("sqp_sl"))$("sqp_sl").innerHTML=sqpSlicersHTML(v); if($("sqp_final"))$("sqp_final").innerHTML=sqpFinalHTML(v); if($("sqp_oldcte"))$("sqp_oldcte").innerHTML=sqpWith(()=>cteBlockHTML(v)); /* el bloque «Filtros aplicados» sigue la misma vista previa */ if(window._sqpFullOpen)sqpFull(true); }
+window.sqpTog=(id,i)=>{ const s=CP().visuals.find(x=>x.id===id); const opt=(SLOPTS[id]||[])[i]; if(!s||!opt)return; const val=opt.value; const f=SQP.f[id]; let cur=(f&&f.values)?f.values.slice():[];
+  if(s.selMode==="single"){ cur=(cur.length===1&&cur[0]===val)?[]:[val]; } else { const j=cur.indexOf(val); j<0?cur.push(val):cur.splice(j,1); }
+  if(cur.length)SQP.f[id]={kind:slicerMode(s)==="preset"?"preset":"in",table:s.slTable,column:s.slColumn,values:cur,label:s.label,src:"slicer"}; else delete SQP.f[id]; sqpRefresh(); };
+window.sqpAll=id=>{ delete SQP.f[id]; sqpRefresh(); };
+window.sqpReset=()=>{ SQP.f=JSON.parse(JSON.stringify(FILTERS)); sqpRefresh(); };
+window.sqpApply=()=>{ const tabs=new Set(); for(const s of CP().visuals.filter(x=>x.type==="slicer")){ const a=JSON.stringify(FILTERS[s.id]||null), b=JSON.stringify(SQP.f[s.id]||null); if(a===b)continue;
+    if(SQP.f[s.id])FILTERS[s.id]=JSON.parse(b); else delete FILTERS[s.id]; tabs.add(s.slTable); renderSlicer(s); }
+  paintPanel(); refreshAfterFilter([...tabs]); sqpRefresh(); if(typeof fsPreview==="function")fsPreview(); };
+window.sqpCopy=()=>{ const v=CP().visuals.find(x=>x.id===EDIT_ID); if(!v)return; const t=sqpBuild(v).clean; try{ navigator.clipboard.writeText(t); toast&&toast("Query copiada"); }catch(e){} };
+window.sqpRun=async()=>{ const v=CP().visuals.find(x=>x.id===EDIT_ID); if(!v)return; const box=$("sqp_res"); const t=sqpBuild(v).clean; if(box)box.innerHTML=`<div class="hint">Ejecutando…</div>`; const t0=performance.now();
+  try{ const rows=await _qraw(t); const ms=Math.round(performance.now()-t0); const cols=rows.length?Object.keys(rows[0]):[];
+    const html=`<div class="hint">${rows.length} fila(s) · ${ms} ms</div>`+(rows.length?`<div style="overflow:auto;max-height:260px;border:1px solid var(--border);border-radius:6px"><table style="border-collapse:collapse;font-size:11.5px;width:100%"><tr>${cols.map(c=>`<th style="text-align:left;padding:4px 6px;border-bottom:1px solid var(--border);background:#F1F5F9">${esc(c)}</th>`).join("")}</tr>${rows.slice(0,20).map(r=>`<tr>${cols.map(c=>`<td style="padding:3px 6px;border-bottom:1px solid #EEF2F6">${esc(String(r[c]??""))}</td>`).join("")}</tr>`).join("")}</table></div>`:"");
+    document.querySelectorAll("#sqp_res,#sqpf_res").forEach(b=>b.innerHTML=html); }
+  catch(e){ document.querySelectorAll("#sqp_res,#sqpf_res").forEach(b=>b.innerHTML=`<div class="cte-warn">${esc(e.message||String(e))}</div>`); } };
+window.sqpFull=(refresh)=>{ const v=CP().visuals.find(x=>x.id===EDIT_ID); if(!v)return; let ov=document.querySelector(".sqpfull");
+  if(!ov){ if(refresh)return; const bk=document.createElement("div"); bk.className="sqpback"; bk.onclick=sqpFullClose; document.body.appendChild(bk); ov=document.createElement("div"); ov.className="sqpfull"; ov.tabIndex=-1; ov.addEventListener("keydown",e=>{ if(e.key==="Escape")sqpFullClose(); }); document.body.appendChild(ov); window._sqpFullOpen=true; }
+  ov.innerHTML=`<div style="display:flex;align-items:center;gap:10px;padding:10px 16px;background:#1E3A5F;color:#fff"><b>SQL · ${esc(v.title||v.id)}</b><span style="font-size:12px;color:#C9D6E8">pantalla completa · Esc para volver</span><span style="flex:1"></span><button type="button" class="sm" onclick="sqpFullClose()">✕ Volver al editor</button></div>
+    <div style="flex:1;min-height:0;display:flex"><div class="sqp" style="width:380px;flex:none;overflow:auto;border:none;border-right:1px solid var(--border);border-radius:0"><h4>① Slicers (vista previa)</h4><div>${sqpSlicersHTML(v)}</div></div>
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;padding:10px 14px;gap:6px">${sqpFinalHTML(v).replace('max-height:420px','flex:1;min-height:0').replace('id="sqp_res"','id="sqpf_res"').replace('<button type="button" class="sm" onclick="sqpFull()">⤢ Pantalla completa</button>','')}</div></div>`;
+  ov.focus(); };
+window.sqpFullClose=()=>{ document.querySelectorAll(".sqpfull,.sqpback").forEach(x=>x.remove()); window._sqpFullOpen=false; };
 function applyWhere(sql,year,v){ let s=String(sql||"").replace(/\{\{filters:\w+(?::\w+)?\}\}/g,"1=1").replaceAll("$YEAR",year==null?"2026":year);
   const includeCf=!(v&&v.crossfilter&&v.crossfilter.receive===false);  // #78: "se deja filtrar" off ⇒ sin crossfilters (sí mantiene filtros de página)
   let defs=cteDefs(includeCf, v&&v.id); if(defs.length) defs=defs.filter(d=> new RegExp("\\b"+d.table.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","i").test(s));  // Fase 3: solo CTEs de tablas que el visual referencia (un CTE inerte no cambia el resultado). exclSrc=v.id: el emisor no se autofiltra
@@ -3763,11 +3848,19 @@ function readKpi(v){ v.label=$("e_label")?.value||v.title; if($("e_kind"))v.kind
   else { if($("e_sqlcy")&&!LIVE)v.sqlCY=$("e_sqlcy").value; if($("e_sqltgt")&&!LIVE)v.sqlTGT=$("e_sqltgt").value; } }
 function readHtml(v){ if($("e_sql")&&!LIVE)v.sql=$("e_sql").value; }
 /* #171 · filas del editor de presets */
-function slPresetRowHTML(p){ p=p||{}; return `<div class="slpre" style="display:grid;grid-template-columns:150px 1fr 26px;gap:6px;margin:4px 0"><input class="slpre-l" type="text" placeholder="Last 30 days" value="${esc(p.label||"")}"><input class="slpre-w" type="text" placeholder="date between current_date - 30 and current_date" value="${esc(p.where||"")}" style="font-family:monospace"><button type="button" class="btn sm" title="Quitar" onclick="this.parentNode.remove()">✕</button></div>`; }
-window.slPresetAdd=()=>{ const h=$("e_slpresets"); if(h)h.insertAdjacentHTML("beforeend",slPresetRowHTML()); };
+function slPresetRowHTML(p,t){ p=p||{}; const q=presetSQL(p)||(p.where?`select *\nfrom ${t||"tabla"}\nwhere ${p.where}`:"");
+  return `<div class="slpre" style="display:grid;grid-template-columns:150px 1fr 26px;gap:6px;margin:6px 0;align-items:start"><input class="slpre-l" type="text" placeholder="Last 30 days" value="${esc(p.label||"")}"><div><textarea class="slpre-q fxjson" spellcheck="false" oninput="slPresetCheck(this)" style="min-height:64px;width:100%;font-family:monospace" placeholder="select *&#10;from calendar&#10;where 1=1&#10;  and date between current_date - 30 and current_date">${esc(q)}</textarea><div class="slpre-ok hint"></div></div><button type="button" class="btn sm" title="Quitar" onclick="this.parentNode.remove()">✕</button></div>`; }
+window.slPresetAdd=()=>{ const h=$("e_slpresets"); if(h){ h.insertAdjacentHTML("beforeend",slPresetRowHTML(null,($("e_sltable")||{}).value)); slPresetCheckAll(); } };
+/* #172 · comprobación en vivo: la query debe leer la tabla del slicer y devolver su columna (o select *) */
+window.slPresetCheck=ta=>{ const t=($("e_sltable")||{}).value||"", c=($("e_slcol")||{}).value||""; const q=ta.value.trim(); const out=ta.parentNode.querySelector(".slpre-ok"); if(!out)return;
+  if(!q){ out.innerHTML=""; return; } const m=[];
+  if(!new RegExp("\\bfrom\\s+(public\\.)?"+_reEsc(t)+"\\b","i").test(q)) m.push(`⚠ No lee <code>${esc(t)}</code>, la tabla del slicer.`);
+  const sel=(q.match(/^\s*select\s+([\s\S]*?)\s+from\s/i)||[])[1]||""; if(!/(^|[\s,.])\*/.test(sel)&&!new RegExp("\\b"+_reEsc(c)+"\\b","i").test(sel)) m.push(`⚠ No devuelve <code>${esc(c)}</code>: usa <code>select *</code> o <code>select ${esc(c)}</code>.`);
+  out.innerHTML=m.length?`<span style="color:#b45309">${m.join(" ")}</span>`:`✓ En el CTE: <code>${esc(t)} AS (select * from public.${esc(t)} where ${esc(c)} in (<i>esta query</i>))</code>`; };
+window.slPresetCheckAll=()=>{ document.querySelectorAll("#e_slpresets .slpre-q").forEach(ta=>slPresetCheck(ta)); };
 async function readSlicer(v){ if($("e_sltable"))v.slTable=$("e_sltable").value; if($("e_slcol"))v.slColumn=$("e_slcol").value; if($("e_sllabel"))v.label=$("e_sllabel").value; if($("e_sldock"))v.dock=$("e_sldock").value;
   if($("e_sloptsql")){ const t=$("e_sloptsql").value.trim(); if(t)v.optSQL=t; else delete v.optSQL; }
-  if($("e_slpresets")){ const ps=[...$("e_slpresets").querySelectorAll(".slpre")].map(r=>({label:r.querySelector(".slpre-l").value.trim(),where:r.querySelector(".slpre-w").value.trim()})).filter(p=>p.label&&p.where); if(ps.length)v.presets=ps; else delete v.presets; }
+  if($("e_slpresets")){ const ps=[...$("e_slpresets").querySelectorAll(".slpre")].map(r=>({label:r.querySelector(".slpre-l").value.trim(),sql:r.querySelector(".slpre-q").value.trim()})).filter(p=>p.label&&p.sql); if(ps.length)v.presets=ps; else delete v.presets; }
   if($("e_slmode"))v.slMode=$("e_slmode").value; if($("e_slsel"))v.selMode=$("e_slsel").value; if($("e_slcounts"))v.showCounts=$("e_slcounts").checked;
   if($("e_slsort"))v.slSort=$("e_slsort").value; if($("e_slshape"))v.slShape=$("e_slshape").value;
   if($("e_slrangefmt")){ const rf=$("e_slrangefmt").value; if(rf&&rf!=="num")v.rangeFmt=rf; else delete v.rangeFmt; }
@@ -3965,13 +4058,16 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
     <div style="margin-top:6px"><label>Query de opciones (opcional)</label><textarea id="e_sloptsql" class="fxjson" style="min-height:52px;width:100%" placeholder="SELECT property_name AS val FROM properties WHERE company_id='…' ORDER BY property_name">${esc(v.optSQL||"")}</textarea><div class="hint">Si la rellenas, las opciones del filtro salen de esta query (devuelve <code>val</code> y opcional <code>label</code>) en vez de la columna. Útil para acotar por company.</div></div>
     <div class="row" style="margin-top:6px"><div><label>Modo</label><select id="e_slmode">${slModeOpt("list","Lista")}${slModeOpt("search","Lista + buscador")}${slModeOpt("daterange","Rango de fechas")}${slModeOpt("relative","Fechas relativas")}${slModeOpt("numrange","Rango numérico")}${slModeOpt("preset","Presets (condición SQL)")}</select></div><div><label>Selección</label><select id="e_slsel"><option value="multi" ${v.selMode!=="single"?"selected":""}>Múltiple</option><option value="single" ${v.selMode==="single"?"selected":""}>Única</option></select></div><div><label>Recuentos</label><label style="display:flex;align-items:center;gap:6px;height:32px"><input type="checkbox" id="e_slcounts" ${v.showCounts?"checked":""}> mostrar (n)</label></div></div>
     <div class="row" style="margin-top:6px"><div><label>Orden (lista)</label><select id="e_slsort">${[["label_asc","A → Z"],["label_desc","Z → A"],["count_desc","Recuento ↓"],["count_asc","Recuento ↑"]].map(([val,lab])=>`<option value="${val}" ${(v.slSort||"label_asc")===val?"selected":""}>${lab}</option>`).join("")}</select></div><div><label>Forma (lista)</label><select id="e_slshape">${[["pills","Píldoras"],["list","Lista (check/radio)"],["dropdown","Desplegable"]].map(([val,lab])=>`<option value="${val}" ${(v.slShape||"pills")===val?"selected":""}>${lab}</option>`).join("")}</select></div><div><label>Formato nº (rango)</label><select id="e_slrangefmt">${[["num","Número"],["int","Entero"],["money","Moneda"],["keur","k€"],["pct","%"]].map(([val,lab])=>`<option value="${val}" ${(v.rangeFmt||"num")===val?"selected":""}>${lab}</option>`).join("")}</select></div></div>
-    <div style="margin-top:6px"><label>Presets (modo «Presets»): nombre + condición SQL sobre la tabla del slicer</label><div id="e_slpresets">${(v.presets||[]).map(p=>slPresetRowHTML(p)).join("")}</div><button type="button" class="btn sm" onclick="slPresetAdd()">＋ Opción</button><div class="hint">Cada opción filtra la tabla <code>${esc(v.slTable||"")}</code> con su condición (lo que iría tras <code>WHERE</code>), p.ej. <code>date between current_date - 30 and current_date</code>. Varias elegidas = <b>OR</b>. «Todos» = sin filtro. Admite <code>$CY</code>/<code>$LY</code>.</div></div>
+    <div style="margin-top:6px"><label>Presets (modo «Presets»): nombre + query</label><div id="e_slpresets">${(v.presets||[]).map(p=>slPresetRowHTML(p,v.slTable)).join("")}</div><button type="button" class="btn sm" onclick="slPresetAdd()">＋ Opción</button><div class="hint">Cada opción es una <b>SELECT completa sobre la tabla del slicer</b> (<code>${esc(v.slTable||"tabla")}</code>) que devuelve su columna (<code>${esc(v.slColumn||"columna")}</code>) o <code>select *</code>. El motor filtra la tabla a esas filas: <code>${esc(v.slTable||"tabla")} AS (select * from public.${esc(v.slTable||"tabla")} where ${esc(v.slColumn||"columna")} in (tu query))</code>. Varias elegidas = <b>unión (OR)</b>. «Todos» = sin filtro. Admite <code>$CY</code>/<code>$LY</code>.</div></div>
     <div><label>Selección por defecto (valores separados por coma)</label><input id="e_sldef" type="text" value="${esc((v.slDefault||[]).join(", "))}"></div>
     <div class="hint"><b>Rango de fechas</b> y <b>relativas</b> (YTD, últimos 7/30…) necesitan una columna de fecha (p.ej. <code>checkin_date</code>, <code>stay_date</code>). <b>Rango numérico</b>, una columna numérica (<code>production</code>, <code>booking_window</code>). Selección <b>única</b>, recuentos y buscador aplican al modo lista.</div>
     ${(()=>{ const aff=slicerAffects(v.slTable); return `<div class="${aff.length?"cte-note":"cte-warn"}" style="margin-top:7px">${aff.length?`Este slicer filtra <b>${aff.length}</b> visual(es) que usan <code>${esc(v.slTable||"")}</code>: ${aff.map(x=>esc(x.title||x.id)).join(", ")}.`:`⚠ Ningún visual de esta página usa <code>${esc(v.slTable||"")}</code>, así que este slicer <b>no filtra nada</b> todavía. Usa <code>FROM ${esc(v.slTable||"tabla")}</code> en algún visual.`}</div>`; })()}`:"";
   const titleFields=def.title==="none"?"":(def.title==="only"?`<div><label>Título</label><input id="e_title" type="text" value="${esc(v.title||"")}"></div>`:`<div class="row"><div><label>Título</label><input id="e_title" type="text" value="${esc(v.title||"")}"></div><div><label>Subtítulo</label><input id="e_sub" type="text" value="${esc(v.subtitle||"")}"></div></div>`);
   const boxField=boxControlsHTML(v);
-  const generalSec=`<div class="sec collapsed"><div class="sech">General</div>${dims}${slFields}${titleFields}${boxField}</div>`+(def.slicer?chipFmtEditorHTML(v):"");
+  const generalSec=`<div class="sec"><div class="sech">General</div>${dims}${titleFields}</div>`;   // #173 pestaña General
+  const cajaSec=boxField?`<div class="sec"><div class="sech">Caja</div>${boxField}</div>`:"";
+  const slDefSec=slFields?`<div class="sec"><div class="sech">Definición del slicer</div>${slFields}</div>`:"";
+  const chipSec=def.slicer?chipFmtEditorHTML(v):"";
   let fmtInner=def.formato?def.formato(v,id):"";
   if(def.effects){ const isTbl=def.engine!=="echarts"; fmtInner+=`<div class="sec collapsed"><div class="sech">${isTbl?"Estilo / efectos":"Efectos"}</div><div class="hint" style="margin:-2px 0 6px">Marca el checkbox; el JSON de cada uno es editable.</div><div class="fxlist">${fxRows(v)}</div>${isTbl?`<div class="hint">Controlan cómo se ve la tabla (ancho, fuente, densidad, alto de fila, ancho de columna, cabecera…). Se aplican como CSS; no cambian los datos.</div>`:""}</div>`;
     if(!isTbl)fmtInner+=`<details class="adv" style="margin-top:8px"><summary>ECharts avanzado (JSON) — se fusiona sobre el gráfico</summary><textarea id="e_echarts" style="min-height:120px;white-space:pre">${esc(v.echartsOption?JSON.stringify(v.echartsOption,null,2):"")}</textarea><div class="hint">Cualquier opción de ECharts, aplicada <b>encima</b> de lo generado (tus claves ganan). Ej.: <code>{"series":[{"roseType":"radius"}]}</code> (donut nightingale) · <code>{"xAxis":{"axisLabel":{"rotate":30}}}</code> · <code>{"dataZoom":[{"type":"slider"}]}</code>. Referencia: echarts.apache.org/en/option.html</div></details>`; }
@@ -4059,16 +4155,28 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
   const hasSQL=!!c&&c!=="text";
   const sqlBtns=hasSQL?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="sm primary" onclick="fsRunSQL()" title="Ejecuta la SQL y actualiza la vista previa de la izquierda">▶ Ejecutar SQL</button><button class="sm" onclick="fmtEditorSQL()" title="Reescribe tu SQL al estilo casa (SELECT en su línea, comas al inicio, WHERE 1=1). No cambia el resultado.">⛭ Formatear</button><button class="sm" onclick="tryQuery('${id}')" title="Ejecuta la query y muestra las columnas que devuelve">▦ Columnas</button><button class="sm" onclick="openExplorer()" title="Abre el explorador de datos a la izquierda">🔎 Explorar</button></div><div class="hint">La SQL <b>no</b> se aplica sola: pulsa <b>▶ Ejecutar SQL</b> para verla en la vista previa. Los demás formatos se aplican <b>en vivo</b>. Todo se guarda al pulsar <b>Guardar</b>.</div>`:"";
   const groupSec=(v.type==="pie"||v.type==="donut")?groupSectionHTML(v):"";
-  const sqlSec=sqlInner?`<div class="sec collapsed"><div class="sech">${secTitle}</div>${hasSQL?paramRefHTML(v):""}${hasSQL?cteBlockHTML(v):""}${sqlInner}${sqlBtns}<div id="e_prev"></div></div>${hasSQL?rfBindHTML(v):""}${groupSec}`:"";
+  const sqlSec=sqlInner?`<div class="sec collapsed"><div class="sech">${secTitle}</div>${hasSQL?paramRefHTML(v):""}${hasSQL?`<div id="sqp_oldcte">${sqpWith(()=>cteBlockHTML(v))}</div>`:""}${sqlInner}${sqlBtns}<div id="e_prev"></div></div>${hasSQL?rfBindHTML(v):""}${groupSec}`:"";
   const actions=`<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"><button class="danger" onclick="delVisualConfirm('${id}')">🗑 Eliminar visual</button></div>`;
   const jsonSec=`<div class="sec collapsed"><div class="sech">JSON del visual (editable)</div><textarea id="e_json" style="min-height:300px;white-space:pre">${esc(JSON.stringify(v,null,2))}</textarea><button class="sm" style="margin-top:8px" onclick="applyVisualJSON('${id}')">Aplicar JSON</button></div>`;
-  const genOut=generalSec;
-  return genOut+fmtSec+htmlSecExtra+sqlSec+crossfilterSecHTML(v)+themeSecHTML(v)+jsonSec+`<div class="hint" id="e_err" style="color:#b4322a"></div>`+actions;
+  // #173 · cuatro pestañas; todas se pintan (las ocultas siguen en el DOM, así guardar lee todos los controles como antes)
+  const isCtl=v.type==="metricgroup"||v.type==="resultfilter";
+  const pipeTop=hasSQL?sqpTopHTML(v):"", pipeEnd=hasSQL?sqpBottomHTML(v):"";
+  const panes={
+    general:generalSec,
+    datos:slDefSec+(isCtl?fmtSec.replace('<div class="sech">Formato</div>','<div class="sech">Definición</div>'):"")+pipeTop+sqlSec.replace('<div class="sec collapsed"><div class="sech">','<div class="sec"><div class="sech">')+crossfilterSecHTML(v)+pipeEnd,
+    formato:cajaSec+(isCtl?"":fmtSec)+chipSec+htmlSecExtra+themeSecHTML(v),
+    avanzado:jsonSec+`<div class="hint" id="e_err" style="color:#b4322a"></div>`+actions };
+  const names={general:"General",datos:c==="text"?"Contenido":"Datos",formato:"Formato",avanzado:"Avanzado"};
+  const keys=Object.keys(panes).filter(k=>panes[k]&&panes[k].trim()); let cur=_editTab; if(!keys.includes(cur))cur=keys.includes("datos")?"datos":keys[0];
+  return `<div class="fstabs" role="tablist">${keys.map(k=>`<button type="button" role="tab" class="fstab ${k===cur?"on":""}" data-tab="${k}" onclick="fsTab('${k}')">${names[k]}</button>`).join("")}</div>`
+    +keys.map(k=>`<div class="fspane ${k===cur?"on":""}" data-pane="${k}">${panes[k]}</div>`).join("");
 }
 /* ── Editor a pantalla completa con vista previa en vivo ── */
 let EDIT_ID=null,_editIdx=-1,_editBackup=null,LIVE=false,_liveT=null,_editMetricId=null,_editIsNew=false;
+let _editTab=(()=>{ try{ return localStorage.getItem("bd_edtab")||"datos"; }catch(e){ return "datos"; } })();   // #173 última pestaña usada
+window.fsTab=k=>{ _editTab=k; try{ localStorage.setItem("bd_edtab",k); }catch(e){} document.querySelectorAll("#fs_right .fstab").forEach(b=>b.classList.toggle("on",b.dataset.tab===k)); document.querySelectorAll("#fs_right .fspane").forEach(p=>p.classList.toggle("on",p.dataset.pane===k)); if(k==="datos")sqpRefresh(); };
 window.editVisual=(id,isNew)=>{ const i=CP().visuals.findIndex(x=>x.id===id); if(i<0)return; const v=CP().visuals[i];
-  EDIT_ID=id; _editIdx=i; _editBackup=JSON.stringify(v); _editMetricId=null; _editIsNew=!!isNew; _kpiCols=[];
+  EDIT_ID=id; _editIdx=i; _editBackup=JSON.stringify(v); _editMetricId=null; _editIsNew=!!isNew; _kpiCols=[]; sqpInit(v);
   $("fs_title").textContent="Editar · "+(v.title||id)+"  ·  "+v.type;
   const noLeft=v.type==="text"; $("fs_left").style.display=noLeft?"none":""; $("fs_resize").style.display=noLeft?"none":""; applyFsWidth(noLeft); attachFsResize();
   attachFsEditor(v,id); $("fsedit").classList.add("open"); fsPreview();
@@ -4081,7 +4189,8 @@ function attachFsResize(){ const h=$("fs_resize"); if(!h||h._wired)return; h._wi
     const mv=ev=>{ let w=body.right-ev.clientX; w=Math.max(360,Math.min(window.innerWidth*0.72,w)); _fsW=Math.round(w); $("fs_right").style.width=_fsW+"px"; if(charts["__pv"])charts["__pv"].resize(); };
     const up=()=>{ h.classList.remove("drag"); document.removeEventListener("pointermove",mv); document.removeEventListener("pointerup",up); try{localStorage.setItem("bd_fsw",_fsW);}catch(_){} };
     document.addEventListener("pointermove",mv); document.addEventListener("pointerup",up); }); }
-function attachFsEditor(v,id){ $("fs_right").innerHTML=editorFormHTML(v,id);
+function attachFsEditor(v,id){ $("fs_right").innerHTML=editorFormHTML(v,id); if(v.type==="slicer"&&window.slPresetCheckAll)slPresetCheckAll();
+  if(SQP.id!==id)sqpInit(v); sqpRefresh(); ["e_sql","e_sqlcy"].forEach(x=>{ const ta=$(x); if(ta)ta.addEventListener("input",()=>{ clearTimeout(window._sqpT); window._sqpT=setTimeout(sqpRefresh,350); }); });
   ["e_sql","e_sqlcy","e_sqltgt"].forEach(x=>{ if($(x))attachHL($(x)); }); if($("e_json"))attachHLWith($("e_json"),hlJSON); if($("e_echarts"))attachHLWith($("e_echarts"),hlJSON); if($("e_html")){ attachHLWith($("e_html"),hlHTML); const sw=$("e_html").closest(".sqlwrap"); if(sw)sw.classList.add("wrap"); }
   wireLive();
   const rp=$("fs_right"); if(rp&&!rp._collap){ rp._collap=true; rp.addEventListener("click",e=>{ const h=e.target.closest(".sech"); if(h&&h.parentElement&&h.parentElement.classList.contains("sec"))h.parentElement.classList.toggle("collapsed"); }); } }
