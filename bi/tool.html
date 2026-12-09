@@ -30,8 +30,10 @@
   #filterpanel .fp-head .cnt{color:var(--teal);font-weight:700}
   #filterpanel .fp-head .sp{margin-left:auto;display:flex;gap:5px}
   #filterpanel .fp-head .sp span{cursor:pointer;color:var(--muted);border:1px solid var(--border);border-radius:7px;padding:2px 8px;font-size:12px}
-  #filterpanel.collapsed{cursor:pointer}
-  #filterpanel.collapsed .fp-head{display:inline-flex;align-self:flex-start;border:1px solid var(--border);border-radius:20px;padding:4px 12px;background:#f7f9fa}
+  /* panel plegado = solo una pastilla flotante arriba a la izquierda del lienzo (sin barra blanca), como el botón Editar del visor pero a la izquierda */
+  #filterpanel.collapsed{cursor:pointer;position:absolute!important;top:12px;left:14px;padding:0;border:0;background:transparent!important;z-index:45}
+  #filterpanel.collapsed .fp-head{display:inline-flex;align-items:center;gap:6px;background:var(--surface);color:var(--teal-d);border:1px solid var(--border);border-radius:9px;padding:7px 12px;font-size:13px;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+  #filterpanel.collapsed .fp-head:hover{border-color:var(--teal)}
   #filterpanel .fp-body{display:flex;gap:12px 18px;padding:10px 2px 4px;flex-wrap:wrap;align-items:flex-start;align-content:flex-start;flex:1 1 auto;min-height:0;overflow:auto}
   .fp-params{flex:0 0 100%;width:100%;border-bottom:1px dashed var(--border);padding-bottom:8px;margin-bottom:4px;display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-start}
   .fp-params .fp-sectitle{flex:0 0 100%;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#3D65A8}
@@ -1593,7 +1595,7 @@ function renderPanel(){ const P=PANEL(); const el=$("filterpanel"); const main=$
   const side=(P.orient==="vertical")&&!collapsed; const sidePush=side&&!P.overlay; if(main)main.classList.toggle("side",sidePush);
   el.className=(collapsed?"collapsed ":"")+(P.orient==="vertical"?"vert":"")+(P.look==="card"?" look-card":"");   // #137 estilo del panel
   el.style.background=(collapsed||!P.bg)?"":hexToRgba(P.bg,P.bgAlpha==null?1:P.bgAlpha);   // sin fondo propio → lo gobierna var(--surface) del tema
-  if(collapsed){ el.innerHTML=`<div class="fp-head" onclick="togglePanel()">⚑ Filtros${cnt} &nbsp;▾</div>`; return; }
+  if(collapsed){ el.innerHTML=`<div class="fp-head" onclick="togglePanel()" title="Show filters">⚑ Filters${cnt}</div>`; return; }
   if(P.overlay && !viewMode){ el.style.position="absolute"; el.style.zIndex="36"; el.style.boxShadow="0 2px 10px rgba(16,40,50,.12)";
     if(side){ el.style.top="0";el.style.left="0";el.style.bottom="0";el.style.width=(P.size||320)+"px"; } else { el.style.top="0";el.style.left="0";el.style.right="0"; if(P.size)el.style.height=P.size+"px"; } }
   else { el.style.boxShadow=""; if(side) el.style.width=(P.size||320)+"px"; else if(P.size) el.style.height=P.size+"px"; }
