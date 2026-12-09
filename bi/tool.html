@@ -1724,7 +1724,9 @@ let MODE='view';   // fail-safe: sin rol resuelto, vista de cliente (read-only)
 function canEditRole(r){ return r==='system_admin'||r==='company_admin'; }
 function applyMode(){ const ed=MODE==='edit'; document.body.classList.toggle('mode-edit',ed); document.body.classList.toggle('mode-view',!ed); document.body.classList.toggle('can-edit',!!window.BD_CANEDIT);
   const uc=$('userChip'); if(uc){ const nm=uc.querySelector('.uc-name'); if(nm)nm.textContent='Conectado como '+(window.BD_USER||'usuario'); }
-  const t=$('modeToggle'); if(t){ t.style.display=window.BD_CANEDIT?'':'none'; t.textContent=ed?'👁 Vista cliente':'✎ Editor'; t.title=ed?'Previsualizar como cliente':'Volver a edición'; } }
+  const t=$('modeToggle'); if(t){ t.style.display=window.BD_CANEDIT?'':'none'; t.textContent=ed?'👁 Vista cliente':'✎ Editor'; t.title=ed?'Previsualizar como cliente':'Volver a edición'; }
+  /* #179: el panel de filtros se pinta distinto en edición (pastilla plegada, botones plegar/ocultar) y en visor (siempre abierto): repintarlo al cambiar de modo */
+  try{ if(typeof paintPanel==='function'&&DASH&&DASH.pages){ paintPanel(); setTimeout(()=>{for(const id in charts)charts[id].resize();},60); } }catch(e){} }
 window.toggleMode=()=>{ if(!window.BD_CANEDIT)return; MODE=(MODE==='edit')?'view':'edit'; applyMode(); if(typeof selClear==='function')selClear(); };
 async function detectMode(){ let email=''; try{ if(window.sbClient){ const {data:{session}}=await window.sbClient.auth.getSession(); if(session){ email=session.user.email||''; const {data:pr}=await window.sbClient.from('profiles').select('role,full_name').eq('id',session.user.id).maybeSingle(); window.BD_ROLE=(pr&&pr.role)||''; window.BD_USER=(pr&&pr.full_name)||email||''; } } }catch(e){} if(!window.BD_USER)window.BD_USER=email||''; window.BD_CANEDIT=canEditRole(window.BD_ROLE||''); MODE=window.BD_CANEDIT?'edit':'view'; }
 /* Menú "⋯ Herramientas": despliega/oculta y cierra al clicar fuera */
