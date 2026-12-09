@@ -1585,13 +1585,18 @@ function hexToRgba(hex,a){ const h=toHex(hex)||"#ffffff"; const r=parseInt(h.sli
 /* El panel de filtros (su chrome: colapsado/oculto/orientación/tamaño/color) es GLOBAL:
    vive en DASH.panel y se mantiene igual al cambiar de página (ya no se reabre cada vez). */
 function PANEL(){ if(!DASH.panel)DASH.panel={collapsed:false,orient:"horizontal"}; return DASH.panel; }
+/* #180: el visor (cliente) también puede plegar el panel a la pastilla «Filters». Su estado es del navegador (localStorage, por report),
+   no se guarda en el report; por defecto abierto como hasta ahora. En edición manda PANEL().collapsed (se guarda con el report). */
+function vFoldKey(){ return "bd_vfold_"+((typeof BI_REPORT!=="undefined"&&BI_REPORT&&BI_REPORT.id)||"local"); }
+function viewFolded(){ try{ return localStorage.getItem(vFoldKey())==="1"; }catch(e){ return false; } }
+function panelFolded(){ return (typeof MODE!=="undefined"&&MODE==="view") ? viewFolded() : !!PANEL().collapsed; }
 function renderPanel(){ const P=PANEL(); const el=$("filterpanel"); const main=$("main");
   const pids=new Set(CP().visuals.map(v=>v.id)); const nA=Object.entries(FILTERS).filter(([k,f])=>pids.has(k)&&fActive(f)).length; const cnt=nA?` <span class="cnt">(${nA})</span>`:"";
   el.style.position=""; el.style.top=el.style.left=el.style.right=el.style.bottom=""; el.style.width=""; el.style.height=""; el.style.maxHeight=""; el.style.zIndex=""; el.style.display="";
   const viewMode=(typeof MODE!=='undefined'&&MODE==='view'); const sls=panelSlicers();
   if(viewMode && !getParams().length && !sls.length){ if(main)main.classList.remove("side"); el.style.display="none"; el.innerHTML=""; return; }  // visor sin filtros: sin panel
   if(P.hidden && !viewMode){ if(main)main.classList.remove("side"); el.style.display="none"; el.innerHTML=""; return; }
-  const collapsed=P.collapsed&&!viewMode;   // en visor el panel va siempre expandido
+  const collapsed=panelFolded();   // #180: edición → PANEL().collapsed; visor → estado del navegador
   const side=(P.orient==="vertical")&&!collapsed; const sidePush=side&&!P.overlay; if(main)main.classList.toggle("side",sidePush);
   el.className=(collapsed?"collapsed ":"")+(P.orient==="vertical"?"vert":"")+(P.look==="card"?" look-card":"");   // #137 estilo del panel
   el.style.background=(collapsed||!P.bg)?"":hexToRgba(P.bg,P.bgAlpha==null?1:P.bgAlpha);   // sin fondo propio → lo gobierna var(--surface) del tema
@@ -1602,7 +1607,7 @@ function renderPanel(){ const P=PANEL(); const el=$("filterpanel"); const main=$
   const clr=nA?`<span onclick="clearPageFilters()" title="limpiar todos los filtros">⌦ limpiar</span>`:"";
   const iconsOff=document.body.classList.contains("cf-icons-off");
   const icTog=`<span onclick="cfToggleIcons()" title="Iconos de filtro en los gráficos: punto o ninguno">${iconsOff?"○":"◉"} iconos</span>`;
-  const headSp = viewMode ? `<span class="sp">${clr}${icTog}</span>` : `<span class="sp">${clr}${icTog}<span onclick="togglePanelOrient()" title="arriba (barra) / izquierda (lateral)">⇄ ${P.orient==="vertical"?"lateral":"barra"}</span><span onclick="editPanel()" title="posición, tamaño, color, modo">✎ Editar</span><span onclick="togglePanel()" title="colapsar a pastilla">– colapsar</span><span onclick="togglePanelHidden()" title="ocultar el panel por completo">⊘ ocultar</span></span>`;
+  const headSp = viewMode ? `<span class="sp">${clr}${icTog}<span onclick="togglePanel()" title="Collapse filters">– collapse</span></span>` : `<span class="sp">${clr}${icTog}<span onclick="togglePanelOrient()" title="arriba (barra) / izquierda (lateral)">⇄ ${P.orient==="vertical"?"lateral":"barra"}</span><span onclick="editPanel()" title="posición, tamaño, color, modo">✎ Editar</span><span onclick="togglePanel()" title="colapsar a pastilla">– colapsar</span><span onclick="togglePanelHidden()" title="ocultar el panel por completo">⊘ ocultar</span></span>`;
   if(side){ el.innerHTML=vertPanelHTML(P,viewMode,sls,nA,cnt,iconsOff); if(!viewMode)attachPanelResizer(); return; }   // #151 · panel lateral rediseñado
   el.innerHTML=`<div class="fp-head">⚑ Filtros${cnt}${headSp}</div>`+
     `<div class="fp-body">`+paramsPanelHTML()+(sls.length?sls.map(v=>`<div class="fslc" data-id="${v.id}"${v.ph?` data-ph="1"`:""}${(v.pw||v.ph)?` style="${v.pw?`flex:none;width:${v.pw}px;max-width:none;`:""}${v.ph?`--slph:${v.ph}px`:""}"`:""}><div class="fslabel"><span class="ttl">${esc(v.label||v.slColumn)}</span><span style="flex:0 0 auto"><span class="mv" title="editar" onclick="editVisual('${v.id}')">✎</span> <span class="mv" title="sacar al lienzo" onclick="moveSlicer('${v.id}','canvas')">↗</span> <span class="mv" title="quitar" onclick="delVisual('${v.id}')">✕</span></span></div><div id="body_${v.id}"></div>${viewMode?"":`<div class="fslc-rz" title="arrastrar la esquina para redimensionar"></div>`}</div>`).join(""):(viewMode?"":`<div class="hint">Panel vacío. Añade un filtro con <b>＋ Filtro</b>, o saca uno del lienzo con ↗.</div>`))+(viewMode?"":`<button class="sm pxadd" style="margin-top:6px" onclick="newFilter()">＋ Filtro</button>`)+`</div>`+(viewMode?"":`<div class="fp-rz"></div>`);
@@ -1614,7 +1619,7 @@ window.fpSecTog=k=>{ try{ localStorage.setItem("bd_fpsec_"+k,fpSecOpen(k)?"0":"1
 function vertPanelHTML(P,viewMode,sls,nA,cnt,iconsOff){
   const ib=(ic,t,fn)=>`<span class="ib" title="${t}" onclick="${fn}">${ic}</span>`;
   const icons=(nA?ib("⌦","limpiar todos los filtros","clearPageFilters()"):"")+ib(iconsOff?"○":"◉","iconos de filtro en los gráficos: punto o ninguno","cfToggleIcons()")+ib("▦","Filter coverage: which visuals each filter reaches","filterCoverage()")
-    +(viewMode?"":ib("⇄","pasar a barra (arriba)","togglePanelOrient()")+ib("✎","editar panel: posición, tamaño, color","editPanel()")+ib("‹","plegar a pastilla","togglePanel()")+ib("⊘","ocultar el panel","togglePanelHidden()"));
+    +(viewMode?ib("‹","Collapse filters","togglePanel()"):"")+(viewMode?"":ib("⇄","pasar a barra (arriba)","togglePanelOrient()")+ib("✎","editar panel: posición, tamaño, color","editPanel()")+ib("‹","plegar a pastilla","togglePanel()")+ib("⊘","ocultar el panel","togglePanelHidden()"));
   const ps=getParams();
   const sec=(k,title,n,body)=>`<div class="fp-sec ${k}${fpSecOpen(k)?"":" closed"}"><div class="fp-sech" onclick="fpSecTog('${k}')"><span class="chev">▾</span>${title}<span class="n">${n}</span></div><div class="fp-secb">${body}</div></div>`;
   const params=(ps.length||!viewMode)?sec("params","Parámetros",ps.length,paramRowsHTML()+(viewMode?"":`<button class="fp-add" onclick="newParam()">＋ Parámetro</button>`)):"";
@@ -1665,8 +1670,8 @@ window.panelLive=()=>{ const P=PANEL();
   saveDash(); paintPanel(); setTimeout(()=>{for(const id in charts)charts[id].resize();},40); };
 window.panelReset=()=>{ const P=PANEL(); delete P.size; saveDash(); paintPanel(); if($("p_size"))$("p_size").value=""; setTimeout(()=>{for(const id in charts)charts[id].resize();},40); };
 window.clearPageFilters=()=>{ const ids=new Set(CP().visuals.map(v=>v.id)); const tbs=new Set(); for(const k in FILTERS)if(ids.has(k)){ if(FILTERS[k]&&FILTERS[k].table)tbs.add(FILTERS[k].table); delete FILTERS[k]; } paintPanel(); CP().visuals.filter(v=>v.type==="slicer"&&(v.dock||"panel")==="canvas").forEach(renderSlicer); refreshAfterFilter([...tbs]); };
-function paintPanel(){ renderPanel(); if(!PANEL().collapsed || MODE==='view') panelSlicers().forEach(renderSlicer); }
-window.togglePanel=()=>{ PANEL().collapsed=!PANEL().collapsed; saveDash(); paintPanel(); setTimeout(()=>{for(const id in charts)charts[id].resize();},50); };
+function paintPanel(){ renderPanel(); if(!panelFolded()) panelSlicers().forEach(renderSlicer); }
+window.togglePanel=()=>{ if(typeof MODE!=="undefined"&&MODE==="view"){ try{ localStorage.setItem(vFoldKey(),viewFolded()?"0":"1"); }catch(e){} } else { PANEL().collapsed=!PANEL().collapsed; saveDash(); } paintPanel(); setTimeout(()=>{for(const id in charts)charts[id].resize();},50); };
 window.togglePanelOrient=()=>{ PANEL().orient=PANEL().orient==="vertical"?"horizontal":"vertical"; saveDash(); paintPanel(); };
 window.moveSlicer=(id,dock)=>{ const v=CP().visuals.find(x=>x.id===id); v.dock=dock; if(dock==="canvas"){v.w=Math.max(v.w,300);v.h=Math.max(v.h,90);} saveDash(); layoutStage(); paintPanel(); refreshAll(); };
 
