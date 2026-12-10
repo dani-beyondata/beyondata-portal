@@ -190,8 +190,10 @@
   .vbody{flex:1;min-height:0;padding:4px 8px 8px;overflow:auto}
   .gcard.kpi .vbody,.gcard.html .vbody,.gcard.button .vbody,.gcard.pagenav .vbody{padding:0;overflow:visible}
   .gcard.text .vbody{padding:10px 12px}
-  .gcard.slicer .vbody{padding:0}
+  .gcard.slicer .vbody{padding:0;overflow:visible}
   .slcard{height:100%;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px 10px;overflow:auto}
+  .slcard:has(.sldd){overflow:visible}
+  .gcard.slicer:has(.sldd.open){z-index:500}
   .slcard .sl-l{font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);font-weight:700;margin-bottom:6px}
   .slcard.sl-leftlbl{display:flex;align-items:flex-start;gap:10px}
   .slcard.sl-leftlbl .sl-l{margin-bottom:0;flex:none;padding-top:3px;max-width:42%;overflow:hidden;text-overflow:ellipsis}
@@ -222,7 +224,7 @@
   .sldd-sum{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sldd-car{flex:none;color:var(--muted);transition:transform .15s}
   .sldd.open .sldd-car{transform:rotate(180deg)}
-  .sldd-pop{margin-top:5px;border:1px solid var(--border);border-radius:9px;background:var(--surface);box-shadow:0 6px 20px rgba(20,40,70,.12);padding:6px;max-height:220px;overflow:auto}
+  .sldd-pop{position:absolute;top:calc(100% + 5px);left:0;right:0;z-index:60;border:1px solid var(--border);border-radius:9px;background:var(--surface,#fff);box-shadow:0 6px 20px rgba(20,40,70,.12);padding:6px;max-height:260px;overflow:auto}
   .wy-tb{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px;border:1px solid var(--border);border-bottom:none;border-radius:8px 8px 0 0;background:#f6f8f8}
   .wy-tb button{padding:3px 8px;min-width:28px;font-size:13px;line-height:1;background:var(--surface)}
   .wy-tb select{padding:3px 6px;font-size:12px;border:1px solid var(--border);border-radius:6px;background:var(--surface)}
@@ -1787,7 +1789,7 @@ function applyVisualBox(card,v){ const b=vBox(v); if(!b)return; const s=card.sty
   if(b.border!=null||b.borderColor!=null){ const w=b.border==null?1:b.border; s.border=(w===0?"none":`${px(w)} solid ${b.borderColor||"#d7dbe0"}`); }
   if(b.shadow!=null) s.boxShadow=b.shadow===false?"none":b.shadow;
   if(b.opacity!=null) s.opacity=b.opacity;
-  if(b.bg!=null||b.border!=null||b.bgImage) s.overflow="hidden"; }
+  if((b.bg!=null||b.border!=null||b.bgImage) && v.type!=="slicer") s.overflow="hidden"; }
 /* ── Estilo del título (va en .ghead) y estilo de caja por visual, con controles (no JSON) ── */
 const BARE_TYPES=['kpi','html','text','slicer','metricgroup','resultfilter','button','pagenav'];
 function titleStyle(v){ let s=""; if(v.titleAlign)s+="text-align:"+v.titleAlign+";"; if(v.titleColor)s+="color:"+v.titleColor+";"; if(v.titleSize)s+="font-size:"+v.titleSize+"px;"; return s; }
