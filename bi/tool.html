@@ -573,6 +573,7 @@ table.dt.mx.frz1 tbody tr.mx-sub td:first-child{background:var(--sub-bg,var(--k-
 <script src="../js/config.js"></script>
 <script src="themes.js"></script>
 <script src="cond.js"></script>
+<script src="htmlvis.js"></script>   <!-- html · HTML visual white box (#187), optional -->
 <script>
 (async function(){
   const pill=()=>document.getElementById('bd-conn');
@@ -2012,9 +2013,10 @@ function ctrlAssemble(rows){ if(!rows||!rows.length)return rows||[]; const cs=ro
 async function renderHTML(v){ const el=$("body_"+v.id); if(!el)return; let rows=[];
   if(v.sql){ try{ rows=await q(applyRF(applyWhere(v.sql,null,v),v)); }catch(e){ el.innerHTML=`<div class="hint" style="color:#b4322a;padding:8px">Error en el SQL: ${esc(e.message)}</div>`; return; } }
   if(v.post==="ctrl")rows=ctrlAssemble(rows);
-  el.innerHTML=renderTpl(v.html||"",rows); }
+  if(window.BDHtml)BDHtml.draw(el,v,rows); else el.innerHTML=renderTpl(v.html||"",rows); }   // html
 /* analiza la plantilla y dice qué columnas debe devolver el SQL */
-function htmlContract(tpl){ const loop=new Set(),scalar=new Set(); const secRe=/\[\[#rows\]\]([\s\S]*?)\[\[\/rows\]\]/g; const tokRe=/\[\[&?(\w+)(?::\w+)?\]\]/g; let hasLoop=false,m;
+function htmlContract(tpl){ if(window.BDHtml)return BDHtml.contract(tpl);   // html
+  const loop=new Set(),scalar=new Set(); const secRe=/\[\[#rows\]\]([\s\S]*?)\[\[\/rows\]\]/g; const tokRe=/\[\[&?(\w+)(?::\w+)?\]\]/g; let hasLoop=false,m;
   while((m=secRe.exec(tpl))){ hasLoop=true; let t; while((t=tokRe.exec(m[1])))loop.add(t[1]); }
   const outside=tpl.replace(secRe,""); let t; while((t=tokRe.exec(outside)))scalar.add(t[1]);
   return {hasLoop,loop:[...loop],scalar:[...scalar]}; }
@@ -4133,11 +4135,11 @@ function editorFormHTML(v,id){ const def=VIS[v.type]||{};
       <details style="margin-top:8px"><summary style="cursor:pointer;font-size:12px;color:var(--muted);font-weight:600">HTML (avanzado) — formateado</summary><div style="margin-top:6px"><textarea id="e_html" style="min-height:190px">${esc(prettyHTML(v.html||""))}</textarea><div style="display:flex;gap:8px;margin-top:6px"><button class="sm primary" onclick="applyTextHtml()">⟳ Aplicar HTML al editor</button><button class="sm" onclick="fmtTextHtml()">⟭ Formatear</button></div><div class="hint">El editor de arriba es la fuente principal. Edita aquí el HTML a mano y pulsa “Aplicar”.</div></div></details>`; }
   else if(c==="html"){ secTitle="Datos (SQL)";
     htmlSecExtra=`<div class="sec collapsed"><div class="sech">HTML (plantilla)</div>
-      <div class="hint">Pega tu HTML (de una IA o a mano) — sin límites. Tokens de datos: <code>[[col]]</code> · formato <code>[[col:money]]</code> (money·int·pct·num·ratio) · sin escapar <code>[[&col]]</code> · repetir filas con <code>[[#rows]]…[[/rows]]</code>. El SQL puede devolver columnas de <code>color</code>/<code>flecha</code> para el condicional.</div>
+      <div class="hint">Pega tu HTML (de una IA o a mano) — sin límites. Tokens de datos: <code>[[col]]</code> · formato <code>[[col:money]]</code> (money·int·pct·num·ratio) · sin escapar <code>[[&col]]</code> · repetir filas con <code>[[#rows]]…[[/rows]]</code>. El SQL puede devolver columnas de <code>color</code>/<code>flecha</code> para el condicional.</div>${window.BDHtml?`<div class="hint" style="margin-top:4px">Más (sin JavaScript): parámetros <code>[[$CY]]</code> · contadores <code>[[@index]]</code> <code>[[@count]]</code> <code>[[@size]]</code> · grupos <code>[[#each col]]…[[#rows]]…[[/rows]]…[[/each]]</code> · condiciones <code>[[#if col]]…[[else]]…[[/if]]</code> o <code>[[#if col &gt; 0]]</code>, <code>[[#if kind == \'lytd\']]</code>, <code>[[#if $CY &gt;= 2026]]</code>. Se pueden anidar. Sin SQL también funciona: HTML fijo.</div>`:""}
       <div style="margin:6px 0"><div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;margin-bottom:4px">Tokens del tema · clic para insertar (siguen el tema)</div>
         <div style="display:flex;flex-wrap:wrap;gap:4px">${HTML_TOKENS.map(t=>`<button type="button" class="sm" title="var(${t})" onclick="htmlInsert('var(${t})')">${t.replace('--k-','')}</button>`).join("")}</div>
         <div class="hint" style="margin-top:4px">Úsalos en tu CSS: <code>color:var(--k-ink)</code>, <code>background:var(--k-accent)</code>… así el HTML cambia con el tema del report.</div></div>
-      <div><label>HTML (plantilla)</label><textarea id="e_html" style="min-height:160px">${esc(v.html||"")}</textarea></div>
+      <div><label>HTML (plantilla)</label><textarea id="e_html" style="min-height:160px">${esc(v.html||"")}</textarea></div>${window.BDHtml?`<div style="margin-top:8px"><label>Script (JavaScript, opcional)</label><textarea id="e_hscript" style="min-height:120px" placeholder="// corre aislado: BD.rows · BD.cols · BD.params · BD.tokens · BD.width/height · BD.fmt(v,\'eur\') · BD.esc(t)\n// document.body ya tiene el HTML de arriba">${esc(v.script||"")}</textarea><label style="display:flex;gap:6px;align-items:center;margin-top:4px;font-weight:400"><input type="checkbox" id="e_hsandbox" ${v.sandbox?"checked":""}> Dibujar en marco aislado aunque no haya script (permite &lt;script src&gt; de jsdelivr / cdnjs en el HTML)</label><div class="hint">Con script o marco aislado el visual se dibuja en un iframe sin acceso a la tool, a la sesión ni a la red (solo CDNs jsdelivr y cdnjs). Los tokens <code>var(--k-*)</code> del tema siguen funcionando.</div></div>`:""}
       <div style="margin-top:8px"><button type="button" class="sm primary" onclick="htmlAnalyze()">🔎 Analizar HTML → ¿qué SQL necesito?</button><div id="html_contract" style="margin-top:6px"></div></div></div>`;
     sqlInner=`<div><label>SQL</label><textarea id="e_sql" style="min-height:240px">${esc(v.sql||"")}</textarea></div>`; }
   else if(c==="kpi"){ const pk=v.preset||"classic"; const pr=KPI_PRESETS[pk]||KPI_PRESETS.classic;
@@ -4240,7 +4242,7 @@ window.mgEditChip=cid=>{ const v=CP().visuals[_editIdx]; const g=metricGroupOf(v
 function wireLive(){ const pane=$("fs_right"); const h=e=>{ const t=e.target; if(!t)return; if(t.id==="e_group"){ mgBind(); return; } if(t.id==="e_preset"){ kpiSetPreset(); return; } if(/^(e_sql|e_sqlcy|e_sqltgt|e_json)$/.test(t.id))return; if(!t.id && !t.closest("#colgrid,#mgchiprows,#mfmtgrid,#e_fmtbox,#axgrid,#totgrid_rows,#totgrid_cols"))return;
     clearTimeout(_liveT); _liveT=setTimeout(async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; LIVE=true; try{ await readEditor(v); }catch(err){} LIVE=false; await fsPreview(); }, 70); };
   pane.oninput=h; pane.onchange=h; }
-window.fsRunSQL=async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; if($("e_sql"))commitSQLText(v,$("e_sql").value); if($("e_sqlcy"))v.sqlCY=$("e_sqlcy").value; if($("e_sqltgt"))v.sqlTGT=$("e_sqltgt").value; if($("e_html"))v.html=$("e_html").value; await fsPreview(); };
+window.fsRunSQL=async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; if($("e_sql"))commitSQLText(v,$("e_sql").value); if($("e_sqlcy"))v.sqlCY=$("e_sqlcy").value; if($("e_sqltgt"))v.sqlTGT=$("e_sqltgt").value; if($("e_html"))v.html=$("e_html").value; if($("e_hscript"))v.script=$("e_hscript").value.trim()?$("e_hscript").value:undefined; if($("e_hsandbox"))v.sandbox=$("e_hsandbox").checked||undefined; await fsPreview(); };   // html
 window.kpiSetPreset=(key)=>{ const v=CP().visuals[_editIdx]; if(!v)return; const nk=key||($("e_preset")&&$("e_preset").value); if(nk)v.preset=nk; _kpiCols=[]; attachFsEditor(v,v.id); fsPreview(); };
 window.kpiReadCols=async()=>{ const v=CP().visuals[_editIdx]; if(!v)return; if($("e_sql"))v.sql=$("e_sql").value;
   try{ const rows=await q(applyWhere(v.sql,null,v)); _kpiCols=rows.length?Object.keys(rows[0]):[]; }catch(e){ _kpiCols=[]; const inf=$("e_kcolinfo"); if(inf)inf.textContent="error en la SQL: "+e.message; return; }
@@ -4289,6 +4291,7 @@ async function readEditor(v){ if($("e_w"))v.w=Math.max(120,+$("e_w").value||v.w)
       v.titleColor=$("e_bx_tcolorOn").checked?$("e_bx_tcolor").value:undefined;
       const tsz=+$("e_bx_tsize").value; v.titleSize=tsz>0?tsz:undefined; v.hideTitle=($("e_bx_thide")&&$("e_bx_thide").checked)||undefined; } }
   if($("e_wysiwyg"))v.html=$("e_wysiwyg").innerHTML; else if($("e_html"))v.html=$("e_html").value;
+  if($("e_hscript"))v.script=$("e_hscript").value.trim()?$("e_hscript").value:undefined; if($("e_hsandbox"))v.sandbox=$("e_hsandbox").checked||undefined;   // html
   if($("e_bgmode"))v.bg=$("e_bgmode").value==="color"?$("e_bg").value:undefined; else if($("e_bg"))v.bg=$("e_bg").value||undefined;
   if($("e_tvalign"))v.vAlign=$("e_tvalign").value==="top"?undefined:$("e_tvalign").value;
   if($("e_tpad")){ const p=$("e_tpad").value.trim(); v.pad=p===""?undefined:Math.max(0,+p||0); }
