@@ -572,6 +572,7 @@ table.dt.mx.frz1 tbody tr.mx-sub td:first-child{background:var(--sub-bg,var(--k-
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../js/config.js"></script>
 <script src="themes.js"></script>
+<script src="cond.js"></script>
 <script>
 (async function(){
   const pill=()=>document.getElementById('bd-conn');
@@ -1174,9 +1175,10 @@ function clearQCache(){ QCACHE.clear(); }
 async function _qraw(fsql){ if(!window.sbClient) throw new Error("Sin sesion de Supabase (abre el BI dentro del portal)"); const { data, error } = await window.sbClient.rpc("bi_run_sql",{ q: fsql }); if(error) throw new Error(error.message); return Array.isArray(data) ? data : (data==null ? [] : [data]); }
 async function q(sql){ const fsql=subParams(sql); let pr=QCACHE.get(fsql);
   if(pr){ QCACHE.delete(fsql); QCACHE.set(fsql,pr); }                 // LRU: recolócalo como el más reciente
-  else { pr=_qraw(fsql); QCACHE.set(fsql,pr); pr.catch(()=>QCACHE.delete(fsql));
+  else { pr=_qraw(fsql); if(window.BDCond&&BDCond.isWrapped(fsql))pr=pr.catch(e=>{ BDCond.noteError(e); return _qraw(BDCond.unwrap(fsql)); });   // fx · a broken fx condition never breaks the visual: it is drawn without fx
+         QCACHE.set(fsql,pr); pr.catch(()=>QCACHE.delete(fsql));
          if(QCACHE.size>QCAP){ const oldest=QCACHE.keys().next().value; QCACHE.delete(oldest); } }
-  const rows=await pr; return rows.slice(); }
+  const rows=await pr; if(window.BDCond)BDCond.strip(rows); return rows.slice(); }
 /* (Eliminado: initDuckDB + seedTables — camino DuckDB/CSV local del prototipo; el portal consulta Postgres via bi_run_sql / sbClient.rpc.) */
 
 /* ─ SQL por defecto ─ */
@@ -1410,9 +1412,10 @@ function activeRFilters(v){ if(!v||!Array.isArray(v.rfilters))return []; const o
   for(const b of v.rfilters){ if(!b||!b.col||!b.rf)continue; const rf=CP().visuals.find(x=>x.type==="resultfilter"&&x.id===b.rf); if(!rf)continue;
     const sel=rf.selected||[]; if(sel.length)out.push({col:b.col,values:sel}); }
   return out; }
-function applyRF(sql,v){ const fs=activeRFilters(v); if(!fs.length)return sql;
-  const wh=fs.map(f=>`${f.col} IN (${sqlVals(f.values)})`).join(" AND ");
-  return `SELECT * FROM (\n${sql}\n) _rf WHERE ${wh}`; }
+function applyRF(sql,v){ const fs=activeRFilters(v); let out=sql;
+  if(fs.length){ const wh=fs.map(f=>`${f.col} IN (${sqlVals(f.values)})`).join(" AND ");
+  out=`SELECT * FROM (\n${sql}\n) _rf WHERE ${wh}`; }
+  return (window.BDCond&&v&&(v.cond||v.zones))?BDCond.wrap(out,v):out; }   // fx · bi/cond.js adds the SQL conditions as columns (only when the visual has fx)
 /* Nivel 5 · Agrupación «Otros» — transformación POST-QUERY, genérica (recibe filas, devuelve filas).
    Mantiene top-N y/o acumula en «Otros» lo que esté por debajo de pct% del total. Se combina si pones ambos.
    Guarda los elementos agrupados en la fila «Otros» (_children) para una futura V2 (tooltip/drill de la cola).
@@ -2431,7 +2434,9 @@ function renderChart(v,rows){ const ch=ensureEchart(v); if(!ch)return; if(!rows.
   if(legend){ if(_lp==="bottom"){_grid.top=14;_grid.bottom=42;} else if(_lp==="left"){_grid.left=(horiz?90:54)+100;_grid.top=14;} else if(_lp==="right"){_grid.right=(dual?56:16)+100;_grid.top=14;} }
   if(v.xName)_grid.bottom+=20; if(v.yName)_grid.left+=28; if(v.xLabelRotate)_grid.bottom+=18; if(v.endLabel)_grid.right=(_grid.right||16)+44;
   const _legCfg=legend?Object.assign({type:"scroll",data:legendData||undefined,textStyle:{fontSize:11,width:140,overflow:"truncate"},tooltip:{show:true}},_legPos):undefined;
-  ch.setOption({color:vColors(v),grid:_grid,tooltip:tip,legend:_legCfg,xAxis:xA,yAxis:yA,series},true);
+  let _cvm=null,_cpost=null; if(window.BDCond&&BDCond.enabled(v)){ const _ci={cats,XC,YC,SC,hasSeries,horiz,baseLine}; BDCond.chart(v,rows,series,_ci); _cvm=_ci.visualMap||null; _cpost=_ci.post||null; }   // fx · item colours, line segments, background zones
+  ch.setOption(Object.assign({color:vColors(v),grid:_grid,tooltip:tip,legend:_legCfg,xAxis:xA,yAxis:yA,series},_cvm?{visualMap:_cvm}:{}),true);
+  if(_cpost)_cpost(ch);
   ch.off("click"); applyEch(v); ch.resize(); }
 function dataLabel(v,horiz,fmt){ const dl=v.dataLabels||"none"; if(dl==="none")return{show:false}; return {show:true,position:dl==="inside"?"inside":(horiz?"right":"top"),fontSize:v.dlSize||10,fontWeight:700,fontFamily:v.dlFont||undefined,color:_tc(v,v.dlColor)||(dl==="inside"?"#fff":"#444"),rotate:v.dlRotate||0,formatter:p=>fmtValue(p.value,fmt||v.fmt)}; }
 const PIE_PAL=["#3D65A8","#2563eb","#E0A800","#A0453D","#56B14E","#7C3AED","#1E3A5F","#D1770B","#1B7F9E","#B23A6F"];
@@ -2445,6 +2450,7 @@ function renderPie(v,rows){ const ch=ensureEchart(v); if(!ch)return; const XC=v.
   const total=rows.reduce((a,b)=>a+(+b[YC]),0); const cols=pieColors(v,rows,YC); const donut=v.type==="donut";
   const sc=v.sliceColor||null, bw=v.sliceGap?+v.sliceGap:0, brd=v.sliceRound?+v.sliceRound:0, bcol=v.sliceBorderColor||"#ffffff";
   const data=rows.map((r,i)=>{ const it={color:(sc&&sc[r[XC]])||cols[i]}; if(bw){it.borderColor=bcol;it.borderWidth=bw;} if(brd)it.borderRadius=brd; return {name:r[XC],value:+r[YC],itemStyle:it}; });
+  if(window.BDCond&&BDCond.enabled(v))BDCond.pie(v,rows,data,XC,YC);   // fx · slice / label colours
   const fmtv=x=>fmtValue(x,v.fmt||"money"); const lm=v.pieLabel||"pct";
   const lfmt=p=>{ const nm=p.name,val=fmtv(p.value),pc=(p.percent!=null?p.percent:0)+"%"; switch(lm){ case"name":return nm; case"value":return val; case"name_pct":return nm+"  "+pc; case"name_value":return nm+"  "+val; case"value_pct":return val+" ("+pc+")"; default:return pc; } };
   const showSlice=v.sliceLabels!==false && lm!=="none"; const lpos=v.pieLabelPos==="inside"?"inside":"outside";
@@ -2776,7 +2782,8 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   let allCols=Object.keys(rows[0]); if(Array.isArray(v.colOrder)&&v.colOrder.length){ const ix=c=>{const i=v.colOrder.indexOf(c);return i<0?1e6:i;}; allCols=allCols.map((c,i)=>[c,i]).sort((a,b)=>(ix(a[0])-ix(b[0]))||(a[1]-b[1])).map(x=>x[0]); }   // #148 · orden de columnas (jsonb lo reordena)
   const hasRK=allCols.includes("_rowkind"); const cols=allCols.filter(c=>c!=="_rowkind"); COLORDER[v.id]=cols; const isNum=c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number");
   const TCt=totCfg(v,hasRK); const cfg=aggCfg(v.cols||{},TCt); const st=TBL_STATE[v.id]=TBL_STATE[v.id]||{}; st.totCfg=TCt;   // #166 step 1
-  const visCols=cols.filter((c,i)=>i===0||!(cfg[c]&&cfg[c].hidden));   // #109 · ocultar columnas (nunca la 1ª etiqueta)
+  const _cxh=window.BDCond?BDCond.hiddenCols(v):null;   // fx · columns that only carry a Field-value colour stay hidden
+  const visCols=cols.filter((c,i)=>i===0||!((cfg[c]&&cfg[c].hidden)||(_cxh&&_cxh.has(c))));   // #109 · ocultar columnas (nunca la 1ª etiqueta)
   const colSty=c=>{ const cc=cfg[c]||{}; let s=""; if(cc.align)s+="text-align:"+cc.align+";"; if(cc.fontSize)s+="font-size:"+(+cc.fontSize)+"px;"; if(cc.font)s+="font-family:"+cc.font+";"; return s; };   // #108/#109 · tipografía y alineación por columna
   // fila de total/subtotal: por marcador _rowkind de la SQL, o por nombre de la 1ª columna como fallback
   const rowKind=r=>{ if(hasRK){ const k=String(r._rowkind||"").toLowerCase(); return k==="total"?"tot":(k==="subtotal"||k==="sub")?"sub":""; } if(!v.totByName)return ""; const l=String(r[cols[0]]==null?"":r[cols[0]]).toLowerCase().trim(); return /^subtotal/.test(l)?"sub":/^total/.test(l)?"tot":""; };
@@ -2807,17 +2814,20 @@ async function renderTable(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   const PI=paintIndex(v);   // C4 · pintado manual
   const BV=borderVars(v);   // C5 · cuadrícula
   const LX=borderLines(v);   // C5b · líneas de énfasis
+  const CX=window.BDCond?BDCond.tableCtx(v,statRows,cols[0]):null;   // fx · conditional formatting (null = no fx on this visual)
   const head=`<tr>${visCols.map((c,ci)=>{ const sortable=v.sortable!==false; const php=paintHeadCell(PI,c,ci); return `<th class="${isNum(c)?'num':''}" style="${sortable?'cursor:pointer;':''}${colSty(c)}${php}${cellLineCss(LX,null,c)}" ${sortable?`onclick="tblSort('${v.id}','${c}')"`:""}>${esc(c)}${st.sortCol===c?(st.sortDir==="asc"?" ▲":" ▼"):""}</th>`; }).join("")}</tr>`;
   const body=view.map((r,di)=>{ const rk=rowKind(r); const isT=!!rk; const rowLabel=String(r[cols[0]]==null?"":r[cols[0]]); const mark=_TR&&(rowLabel in _TR)?_TR[rowLabel]:null; const tis=mark?totInlineStyle(mark):"";
     const cls=[(topSet&&topSet.has(r))?"tbl-top":"", rk==="tot"?"tbl-tot":rk==="sub"?"tbl-sub":""].filter(Boolean).join(" ");
     const cfA=(cfEmits(v,"row")&&!isT&&!mark)?` data-k="${escA(rowLabel)}" onclick="cfCellClick('${v.id}','row',this.dataset.k,event)" style="cursor:pointer"`:"";
     return `<tr${cls?` class="${cls}"`:""}${cfA}>${visCols.map((c,ci)=>{ const cc=cfg[c]||{}; const val=r[c]; const num=isNum(c)&&typeof val==="number"; let style="",inner;
       const aHeat=cc.heat&&stats[c]&&(mark?(cc.totalCond&&!mark.bg):!isT); const aBar=cc.bar&&stats[c]&&(mark?cc.totalCond:!isT);
-      if(cc.spark||num){ const R=resolveCell(val,num?fmtOf(c):null,cc,stats[c],{spark:true,heat:aHeat,bar:aBar,totStyle:tis}); style=R.style; inner=R.inner; }
+      const X=CX?CX.cell({value:val,row:r,field:c,rowLabel:ci===0?null:rowLabel,rowKey:rowLabel,colKey:"",isTot:isT,totKind:rk==="tot"?"grandRow":"sub"}):null;   // fx
+      if(cc.spark||num){ const R=resolveCell(val,num?fmtOf(c):null,(X&&X.bar&&cc.bar)?Object.assign({},cc,{bar:X.bar}):cc,stats[c],{spark:true,heat:aHeat,bar:aBar,totStyle:tis}); style=R.style; inner=R.inner; }
       else { inner=esc(val); style=tis; if(v.arrowColor&&typeof val==="string"){ const t=val.trim(); if(/^▲/.test(t))inner=`<span style="color:var(--k-pos,#2F7A34);font-weight:600">${inner}</span>`; else if(/^▼/.test(t))inner=`<span style="color:var(--k-neg,#b4322a);font-weight:600">${inner}</span>`; } }   // #145
+      if(X){ style+=isT?X.style.replace(/;/g," !important;"):X.style; if(X.prefix)inner=X.prefix+inner; }
       style+=paintAt(PI,rowLabel,c,di+1,ci)+(ci===0?pRowHead(PI,rowLabel):"")+cellLineCss(LX,rowLabel,c)+colSty(c);
       return `<td class="${isNum(c)?'num':''}" style="${style}">${inner}</td>`; }).join("")}</tr>`; }).join("");
-  let totals=""; if(TCt.show.grandRow&&TCt.mode==="calc"&&!hasRK){ totals=`<tr class="tbl-tot">${visCols.map((c,i)=>{ if(i===0)return `<td>Total</td>`; const cc=cfg[c]||{}; const s=_aggCol(data,c,isNum,cc); return `<td class="num" style="${colSty(c)}">${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
+  let totals=""; if(TCt.show.grandRow&&TCt.mode==="calc"&&!hasRK){ totals=`<tr class="tbl-tot">${visCols.map((c,i)=>{ if(i===0)return `<td>Total</td>`; const cc=cfg[c]||{}; const s=_aggCol(data,c,isNum,cc); const X=(CX&&s!=null)?CX.cell({value:s,row:null,field:c,isTot:true,totKind:"grandRow"}):null; return `<td class="num" style="${colSty(c)}${X?X.style.replace(/;/g," !important;"):""}">${X&&X.prefix?X.prefix:""}${s==null?"":fmtCell(s,fmtOf(c))}</td>`; }).join("")}</tr>`; }
   let pager=""; if(ps>0&&total>ps){ const pages=Math.ceil(total/ps); pager=`<div class="tbl-pager">${page>0?`<button class="sm" onclick="tblPage('${v.id}',${page-1})">‹</button>`:""}<span>${page+1} / ${pages} · ${total} rows</span>${page<pages-1?`<button class="sm" onclick="tblPage('${v.id}',${page+1})">›</button>`:""}</div>`; }
   el.innerHTML=tableFxCSS(v.id,buildFx(v))+(v.fontFamily?`<style>#body_${v.id} table.dt{font-family:${v.fontFamily}}</style>`:"")+typoCSS(v)+`<div class="tbl-wrap${v.sticky?' sticky':''}${v.zebra?' zebra':''}${((totals||totRowsSQL.length)&&TCt.freeze)?' totfreeze':''}"${BV.sty}><table class="dt${BV.cls}${v.freezeCol?' frz1':''}"${totVars(v)}><thead>${head}</thead><tbody>${body}${totals}</tbody></table></div>${pager}`; }
 window.tblDetect=async id=>{ const v=CP().visuals.find(x=>x.id===id); if(!v)return; try{ const rows=await q(applyWhere(v.sql)); if(!rows.length){alert("La query no devuelve filas.");return;} const cols=Object.keys(rows[0]); const num=cols.filter(c=>rows.every(r=>r[c]==null||typeof r[c]==="number")&&rows.some(r=>typeof r[c]==="number")); const sk=Object.assign({},v.cols||{}); num.forEach(c=>{ if(!sk[c])sk[c]={fmt:v.fmt||"num"}; }); $("e_cols").value=JSON.stringify(sk,null,2); }catch(e){ alert("No pude detectar columnas: "+e.message); } };
@@ -2948,6 +2958,7 @@ async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
   const RNG={}; rowItems.forEach(it=>{ if(it.kind==="grand"||it.head||it.kind==="head"||it.kind==="coll"||it.kind==="foot")return; colItems.forEach(c=>{ if(c.kind==="grand"||c.kind==="sub")return; const vi=it.vi!=null?it.vi:c.vi; const x=disp(it.node,c.node,vi); if(typeof x!=="number")return;
       const k=rkey(vi,it.node,c.node); const r=RNG[k]||(RNG[k]={mn:Infinity,mx:-Infinity}); if(x<r.mn)r.mn=x; if(x>r.mx)r.mx=x; }); });
   const PI=paintIndex(v), BV=borderVars(v), LX=borderLines(v);
+  const CX=window.BDCond?BDCond.pivotCtx(v,det,RF,CF):null;   // fx · conditional formatting (null = no fx on this visual)
   const pathLbl=n=>n.path.join(" › ");
   const TSt=totStyleCfg(v), TP=TSt.paths||{};
   const subSty=d=>Array.isArray(TSt.sub)?(TSt.sub[d]||TSt.sub[TSt.sub.length-1]):TSt.sub;
@@ -3004,9 +3015,10 @@ async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
       if(x==null){ cells+=`<td class="num${tc}" style="${pA}"></td>`; return; }
       if(typeof x!=="number"){ cells+=`<td class="num${tc}" style="${pA}">${esc(x)}</td>`; return; }
       const isT=isG||it.kind==="head"||it.kind==="coll"||it.kind==="foot"||c.kind==="grand"||c.kind==="sub"; const cc={heat:pick(vi,"heat",n,c.node),bar:pick(vi,"bar",n,c.node),arrow:pick(vi,"arrow",n,c.node)};
+      let X=null; if(CX){ const bk=isT?null:B.get(pvK(n.path)+"|"+pvK(c.node.path)); X=CX.cell({value:x,row:(bk&&bk.length===1)?bk[0]:null,field:VALS[vi].field,rowLabel:n.depth>=0?String(n.label):null,colLabel:c.node.depth>=0?String(c.node.label):null,rowKey:n.path[0],colKey:c.node.path[0],isTot:isT,totKind:isG?"grandRow":c.kind==="grand"?"grandCol":"sub"}); if(X&&X.bar&&cc.bar)cc.bar=X.bar; }   // fx
       const R=RNG[rkey(vi,n,c.node)]; const rng=R&&isFinite(R.mn)?R:null;
       const Rc=resolveCell(x,fmtOfV(vi,n,c.node),cc,rng,{heat:!!(cc.heat&&rng&&!isT),bar:!!(cc.bar&&rng&&!isT)});
-      cells+=`<td class="num${tc}" style="${Rc.style}${pA}">${Rc.inner}</td>`; });
+      cells+=X?`<td class="num${tc}" style="${Rc.style}${isT?"":X.style}${pA}${isT?X.style.replace(/;/g," !important;"):""}">${X.prefix||""}${Rc.inner}</td>`:`<td class="num${tc}" style="${Rc.style}${pA}">${Rc.inner}</td>`; });
     body+=`<tr class="${rowCls}">${labels}${cells}</tr>`; });
   // ---- toolbar (levels)
   let bar="";
@@ -4216,7 +4228,7 @@ function fsRestructure(root){ const pane=k=>root.querySelector(`.fspane[data-pan
   // 3 · ECharts avanzado (JSON) → Avanzado
   const ec=root.querySelector("#e_echarts"), pa=pane("avanzado");
   if(ec&&pa){ const det=ec.closest("details")||ec.parentElement; const sec=mk("ECharts avanzado (JSON)"); sec.appendChild(det); if(det.tagName==="DETAILS")det.open=true; pa.prepend(sec); } }
-function attachFsEditor(v,id){ $("fs_right").innerHTML=editorFormHTML(v,id); fsRestructure($("fs_right")); if(v.type==="slicer"&&window.slPresetCheckAll)slPresetCheckAll();
+function attachFsEditor(v,id){ $("fs_right").innerHTML=editorFormHTML(v,id); fsRestructure($("fs_right")); if(window.BDCondEd)BDCondEd.decorate($("fs_right"),v); if(v.type==="slicer"&&window.slPresetCheckAll)slPresetCheckAll();   // fx · bi/cond.js adds its section and fx buttons (nothing when the file is absent)
   if(SQP.id!==id)sqpInit(v); sqpRefresh(); ["e_sql","e_sqlcy"].forEach(x=>{ const ta=$(x); if(ta)ta.addEventListener("input",()=>{ clearTimeout(window._sqpT); window._sqpT=setTimeout(sqpRefresh,350); }); });
   ["e_sql","e_sqlcy","e_sqltgt"].forEach(x=>{ if($(x))attachHL($(x)); }); if($("e_json"))attachHLWith($("e_json"),hlJSON); if($("e_echarts"))attachHLWith($("e_echarts"),hlJSON); if($("e_html")){ attachHLWith($("e_html"),hlHTML); const sw=$("e_html").closest(".sqlwrap"); if(sw)sw.classList.add("wrap"); }
   wireLive();
