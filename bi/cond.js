@@ -17,6 +17,8 @@
      v.cond  = { "<slot>": { on, style:"scale"|"rules"|"field", ... } }
        slot  = "*.<prop>" | "v:<field>.<prop>" | "ax:<label>.<prop>"     (cells)
                "tot:grandRow|grandCol|sub.<prop>"                          (totals)
+               "hdr:col.<prop>"   matrix column header: painted when any detail cell of
+                                  that column hits the rule (rules only; props bg fg bold italic)
                "color" | "series:<name>.color" | "label"                  (charts)
        prop  = bg | fg | bold | italic | dim | icon | bar
        scale : { stops:[{at:"min"|"max"|{num}|{pct}|{param}, set}], per:"all"|"row"|"col", basedOn? }
@@ -246,7 +248,22 @@
       tryK(prop); if (m.series != null) tryK('series:' + m.series + '.' + prop);
       if (res == null) return null; return isObj(res) ? res.color : colorOf(v, res);
     }
-    return { cell, item, has: p => keys.some(k => k === p || k.endsWith('.' + p)), keys };
+    // matrix column header: the first rule hit by any detail row of that column wins (rules only)
+    const headMemo = new Map();
+    function colHead(label) {
+      if (label == null || !keys.some(k => k.startsWith('hdr:col.'))) return null; const L = String(label);
+      if (headMemo.has(L)) return headMemo.get(L);
+      const inCol = rows.filter(r => String(colKey(r)) === L); let style = '', bg = null, fgSet = false;
+      ['bg', 'fg', 'bold', 'italic'].forEach(p => { const k = 'hdr:col.' + p; if (!keys.includes(k) || C[k].style !== 'rules') return;
+        let res = null; for (const r of inCol) { const x = evalEntry(k, C[k], { row: r, value: null, field: null, isTot: false, scope: null }); if (x != null) { res = x; break; } }
+        if (res == null) return;
+        if (p === 'bg' || p === 'fg') { const c = colorOf(v, res); if (!c) return; if (p === 'bg') bg = c; else { style += `color:${c};`; fgSet = true; } return; }
+        const on = res === true || res === 1 || res === '1' || String(res).toLowerCase() === 'on' || String(res).toLowerCase() === 'true';
+        if (on) style += p === 'bold' ? 'font-weight:700;' : 'font-style:italic;'; });
+      if (bg) style = `background:${bg};` + (fgSet ? '' : `color:${contrastText(bg) || 'inherit'};`) + style;
+      const out = style || null; headMemo.set(L, out); return out;
+    }
+    return { cell, item, colHead, has: p => keys.some(k => k === p || k.endsWith('.' + p)), keys };
   }
   function iconOf(v, res) {
     let icon = null, color = null;

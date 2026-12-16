@@ -2987,7 +2987,8 @@ async function renderPivot(v){ const rows=await q(applyRF(applyWhere(effSQL(v),n
       const cfA=(!isValRow&&it.kind!=="grand"&&it.kind!=="sub"&&L===it.node.depth&&CF.length&&(cfEmits(v,CF[L])||(L===0&&cfEmits(v,"col"))))?` data-k="${escA(String(it.node.label))}" onclick="cfCellClick('${v.id}','${escA(cfEmits(v,CF[L])?CF[L]:"col")}',this.dataset.k,event)"`:"";
       const srt=(leafHdr&&v.sortable!==false)?` onclick="pvSort('${v.id}','${escA(ck)}',${it.vi==null?"null":it.vi})" style="cursor:pointer"`:"";
       const hs=(leafHdr||L===it.node.depth||it.kind==="grand")?colSty(it,it.kind==="grand"?"Total":(it.node.path.length>1?pathLbl(it.node):String(it.node.label))):"";
-      tr+=`<th class="${cls}" colspan="${span}"${hs?` style="${hs}"`:""}${srt||cfA}>${tog}${txt}${leafHdr?arrow:""}</th>`; i+=span; }
+      const hx=(CX&&CX.colHead&&!isValRow&&it.kind!=="grand"&&it.kind!=="sub"&&L===0&&it.node.depth===0)?(CX.colHead(it.node.label)||""):"";   // fx · column header (hdr:col.*)
+      tr+=`<th class="${cls}" colspan="${span}"${(hs||hx)?` style="${hs}${hx}"`:""}${srt||cfA}>${tog}${txt}${leafHdr?arrow:""}</th>`; i+=span; }
     thead+=`<tr>${tr}</tr>`; }
   // ---- body
   const ix=(n)=>n.depth<0?0:n.depth;
