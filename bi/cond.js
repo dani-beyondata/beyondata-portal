@@ -308,7 +308,7 @@
     const Z = Array.isArray(v.zones) ? v.zones.filter(z => isObj(z) && z.on !== false) : []; if (!Z.length || !series.length) return;
     const host = series.find(s => s && !s.silent) || series[0]; if (!host) return;
     const cats = info.cats || []; const X = info.XC || 'k'; const catAx = info.horiz ? 'yAxis' : 'xAxis', valAx = info.horiz ? 'xAxis' : 'yAxis';
-    const data = []; let openEnds = false;
+    const data = []; let openEnds = false; const catIdx = [];   // catIdx: zones on categories, widened to whole bands after the draw
     Z.forEach((z, zi) => {
       const col = colorOf(v, z.color || 'muted') || '#8a8f98'; const op = z.opacity != null ? Math.max(0, Math.min(1, +z.opacity)) : 0.12;
       const style = { color: col, opacity: op }; const label = z.label ? { show: true, position: info.horiz ? 'insideRight' : 'insideTop', color: col, fontSize: 10, fontWeight: 700, formatter: String(z.label) } : { show: false };
@@ -326,20 +326,40 @@
         const ia = z.from == null || z.from === '' ? 0 : cats.map(String).indexOf(String(z.from)); const ib = z.to == null || z.to === '' ? cats.length - 1 : cats.map(String).indexOf(String(z.to));
         if (ia < 0 || ib < 0) return; runs.push({ a: cats[Math.min(ia, ib)], b: cats[Math.max(ia, ib)] });
       }
-      runs.forEach(rn => { const p1 = {}, p2 = {}; p1[catAx] = rn.a; p2[catAx] = rn.b; p1.itemStyle = style; p1.label = label; data.push([p1, p2]); });
+      runs.forEach(rn => { const p1 = {}, p2 = {}; p1[catAx] = rn.a; p2[catAx] = rn.b; p1.itemStyle = style; p1.label = label; catIdx.push(data.length); data.push([p1, p2]); });
     });
     if (!data.length) return;
     const prev = host.markArea && Array.isArray(host.markArea.data) ? host.markArea.data : [];
-    host.markArea = Object.assign({}, host.markArea || {}, { silent: true, z: 0, data: prev.concat(data) });
-    if (openEnds) {   // 'min' / 'max' mean the data extremes in ECharts; replace them by the real axis extent once it is known
-      const hostIdx = series.indexOf(host); const axName = info.horiz ? 'xAxis' : 'yAxis';
-      info.post = ch => { try {
-        const cmp = ch.getModel().getComponent(axName, 0); const ext = cmp && cmp.axis && cmp.axis.scale.getExtent(); if (!ext) return;
-        const fix = p => { const q = Object.assign({}, p); if (q[valAx] === 'min') q[valAx] = ext[0]; if (q[valAx] === 'max') q[valAx] = ext[1]; return q; };
-        const nd = host.markArea.data.map(pair => pair.map(fix));
-        ch.setOption({ series: series.map((s, i) => i === hostIdx ? { markArea: { data: nd } } : {}) });
-      } catch (e) {} };
-    }
+    const all = prev.concat(data), catSet = new Set(catIdx.map(k => k + prev.length));
+    host.markArea = Object.assign({}, host.markArea || {}, { silent: true, z: 0, data: all });
+    if (!openEnds && !catSet.size) return;
+    const hostIdx = series.indexOf(host), axName = info.horiz ? 'xAxis' : 'yAxis';
+    // After the draw: 'min' / 'max' become the real value-axis extent, and a zone on categories covers whole bands
+    // (half a band before its first category to half a band after its last one, clipped to the plot), so one month is visible too.
+    const fix = ch => { try {
+      const opt = ch.getOption(), hs = opt && opt.series && opt.series[hostIdx];
+      if (!hs || !hs.markArea || !Array.isArray(hs.markArea.data) || hs.markArea.data.length !== all.length) { if (ch.__bdcZoneFin) { ch.off('finished', ch.__bdcZoneFin); ch.__bdcZoneFin = null; } return; }
+      let nd = all;
+      if (openEnds) { const cmp = ch.getModel().getComponent(axName, 0); const ext = cmp && cmp.axis && cmp.axis.scale.getExtent();
+        if (ext) nd = nd.map(pair => pair.map(p => { const q = Object.assign({}, p); if (q[valAx] === 'min') q[valAx] = ext[0]; if (q[valAx] === 'max') q[valAx] = ext[1]; return q; })); }
+      if (catSet.size) {
+        const g = ch.getModel().getComponent('grid', 0), rect = g && g.coordinateSystem && g.coordinateSystem.getRect();
+        const ac = ch.getModel().getComponent(catAx, 0), ax = ac && ac.axis;
+        if (rect && ax) { const bw = ax.getBandWidth() || 0, f = {}; f[catAx + 'Index'] = 0;
+          nd = nd.map((pair, k) => { if (!catSet.has(k)) return pair;
+            const pa = ch.convertToPixel(f, pair[0][catAx]), pb = ch.convertToPixel(f, pair[1][catAx]);
+            if (typeof pa !== 'number' || typeof pb !== 'number' || isNaN(pa) || isNaN(pb)) return pair;
+            const p1 = Object.assign({}, pair[0]); delete p1[catAx];
+            if (!info.horiz) { p1.x = Math.max(rect.x, Math.min(pa, pb) - bw / 2); p1.y = rect.y;
+              return [p1, { x: Math.min(rect.x + rect.width, Math.max(pa, pb) + bw / 2), y: rect.y + rect.height }]; }
+            p1.y = Math.max(rect.y, Math.min(pa, pb) - bw / 2); p1.x = rect.x;
+            return [p1, { y: Math.min(rect.y + rect.height, Math.max(pa, pb) + bw / 2), x: rect.x + rect.width }]; }); } }
+      const key = JSON.stringify(nd.map(pair => pair.map(o => [o.x, o.y, o.xAxis, o.yAxis])));
+      if (ch.__bdcZoneKey === key) return; ch.__bdcZoneKey = key;
+      ch.setOption({ series: series.map((s, k) => k === hostIdx ? { markArea: { data: nd } } : {}) });
+    } catch (e) {} };
+    info.post = ch => { ch.__bdcZoneKey = null; if (ch.__bdcZoneFin) { ch.off('finished', ch.__bdcZoneFin); ch.__bdcZoneFin = null; }
+      fix(ch); if (catSet.size) { ch.__bdcZoneFin = () => fix(ch); ch.on('finished', ch.__bdcZoneFin); } };   // 'finished' runs again after a resize or a merged ECharts option
   }
   function pie(v, rows, data, XC, YC) {
     if (!enabled(v)) return; const K = ctx(v, { rows: rows || [], rowKey: r => r[XC], colKey: () => '' }); if (!K) return;
