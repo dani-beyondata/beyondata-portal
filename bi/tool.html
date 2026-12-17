@@ -32,8 +32,9 @@
   #filterpanel .fp-head .sp span{cursor:pointer;color:var(--muted);border:1px solid var(--border);border-radius:7px;padding:2px 8px;font-size:12px}
   /* panel plegado = solo una pastilla flotante arriba a la izquierda del lienzo (sin barra blanca), como el botón Editar del visor pero a la izquierda */
   #filterpanel.collapsed{cursor:pointer;position:absolute!important;top:4px;left:4px;padding:0;border:0;background:transparent!important;z-index:45}
-  #filterpanel.collapsed .fp-head{position:relative;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;box-sizing:border-box;padding:0;background:var(--surface);color:var(--teal-d);border:1px solid var(--border);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.16)}
+  #filterpanel.collapsed .fp-head,#filterpanel.collapsed.vert .fp-head{position:relative;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;box-sizing:border-box;padding:0;background:var(--surface);color:var(--teal-d);border:1px solid var(--border);border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,.16)}
   #filterpanel.collapsed .fp-head .cnt{position:absolute;top:-6px;right:-6px;min-width:15px;height:15px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:var(--teal);color:#fff;font-size:9.5px;font-weight:700;line-height:15px;text-align:center}
+  #filterpanel.collapsed .fp-head svg{flex:0 0 14px;width:14px;height:14px;display:block}
   #filterpanel.collapsed .fp-head:hover{border-color:var(--teal)}
   #filterpanel .fp-body{display:flex;gap:12px 18px;padding:10px 2px 4px;flex-wrap:wrap;align-items:flex-start;align-content:flex-start;flex:1 1 auto;min-height:0;overflow:auto}
   .fp-params{flex:0 0 100%;width:100%;border-bottom:1px dashed var(--border);padding-bottom:8px;margin-bottom:4px;display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-start}
